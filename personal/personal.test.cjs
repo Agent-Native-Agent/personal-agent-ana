@@ -161,7 +161,7 @@ test('keys and tokens are stored but never returned; connectors read only their 
     tools: [{ name: 'peek', access: 'read', description: 'peek', input: { type: 'object', properties: {} }, run: async (ctx) => { seen = `${ctx.secret('token')}|${ctx.secret('other')}`; return { ok: true }; } }] };
   const t = make({ extra: [vault], script: [use('vault__peek', {}), text('ok')] });
   let r = (await request(t.api, 'GET', '/api/personal/keys')).json;
-  assert.deepEqual(r.keys.map((k) => [k.name, k.set, k.required]), [['vault.token', false, true]]);       // 연결이 선언한 칸이 먼저 보인다
+  assert.deepEqual(r.keys.filter((k) => k.name.startsWith('vault.')).map((k) => [k.name, k.set, k.required]), [['vault.token', false, true]]);       // 연결이 선언한 칸이 먼저 보인다
   await request(t.api, 'POST', '/api/personal/keys', { body: { name: 'vault.token', value: 'fake-token-value-9876' } });
   await request(t.api, 'POST', '/api/personal/keys', { body: { name: 'elsewhere.other', value: 'fake-other-value-5555', note: 'memo' } });
   assert.equal((await request(t.api, 'POST', '/api/personal/keys', { body: { name: 'bad name', value: 'x' } })).code, 400);
@@ -170,7 +170,19 @@ test('keys and tokens are stored but never returned; connectors read only their 
   assert.ok(!JSON.stringify(r).includes('fake-token-value') && !JSON.stringify(r).includes('fake-other-value'));
   await (await t.api.engine.send('main', 'peek')).done;
   assert.equal(seen, 'fake-token-value-9876|');                                                           // 남의 키는 못 읽는다
-  assert.equal((await request(t.api, 'DELETE', '/api/personal/keys/elsewhere.other', { body: {} })).json.keys.length, 1);
+  assert.ok(!(await request(t.api, 'DELETE', '/api/personal/keys/elsewhere.other', { body: {} })).json.keys.some((k) => k.name === 'elsewhere.other'));
+  t.close();
+});
+
+test('planned connectors show their settings fields but never switch on or give tools', async () => {
+  const t = make({ script: [] });
+  const keys = (await request(t.api, 'GET', '/api/personal/keys')).json.keys.map((k) => k.name);
+  for (const n of ['gmail.clientId', 'gmail.clientSecret', 'google_calendar.clientId', 'slack.userToken', 'telegram.botToken', 'maps.kakaoRestKey', 'mcp.authToken', 'a2a.token', 'kakao.restApiKey']) assert.ok(keys.includes(n), n);
+  await request(t.api, 'POST', '/api/personal/connectors/gmail', { body: { enabled: true, config: { account: 'user@example.com' } } });
+  const g = (await request(t.api, 'GET', '/api/personal/state')).json.connectors.find((c) => c.id === 'gmail');
+  assert.equal(g.planned, true); assert.equal(g.enabled, false);
+  assert.equal(g.config.find((f) => f.key === 'account').value, 'user@example.com');      // 설정은 미리 저장된다
+  assert.ok(!t.api.connectors.toolDefs().some((d) => d.name.startsWith('gmail__')));
   t.close();
 });
 

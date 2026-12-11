@@ -64,6 +64,7 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
 
   const stateOf = (c) => {
     const s = (store.settings().connectors || {})[c.id] || {};
+    if (c.planned) return { enabled: false, autoApprove: false };   // 준비 중: 설정만 받고 켜지지 않는다
     return { enabled: s.enabled !== undefined ? !!s.enabled : c.defaultEnabled !== false,
       autoApprove: s.autoApprove !== undefined ? !!s.autoApprove : !!c.local };
   };
@@ -86,7 +87,7 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
 
   // 화면용 목록 — 설정 값·비밀은 내보내지 않는다.
   const list = () => [...all.values()].map((c) => ({ id: c.id, name: c.name, description: c.description, version: c.version || '',
-    local: !!c.local, ...stateOf(c), server: (c.serverTools || []).map((t) => t.name),
+    local: !!c.local, planned: !!c.planned, ...stateOf(c), server: (c.serverTools || []).map((t) => t.name),
     config: (c.config || []).filter((f) => f.type !== 'secret').map((f) => ({ key: f.key, label: f.label || f.key, type: f.type || 'text', value: (((store.settings().connectors || {})[c.id] || {}).config || {})[f.key] || '' })),
     tools: c.tools.map((t) => ({ name: t.name, access: t.access, description: t.description })) }));
 

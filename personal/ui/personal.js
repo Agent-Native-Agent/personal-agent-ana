@@ -361,10 +361,10 @@
   }
   function connectorsDialog() {
     open(`<h3>연결</h3><p class="pa-sub">에이전트가 쓰는 도구입니다. 모든 세션이 같은 연결과 권한을 씁니다.</p>
-      <div class="pa-conns">${state.connectors.map((c) => `<div class="pa-conn"><div><b>${esc(c.name)}</b><span>${esc(c.description)}</span>
+      <div class="pa-conns">${state.connectors.map((c) => `<div class="pa-conn"><div><b>${esc(c.name)}${c.planned ? ' <em class="pa-tag">준비 중</em>' : ''}</b><span>${esc(c.description)}</span>
         <small>${[...c.tools.map((t) => `${esc(t.name)}${t.access === 'write' ? ' ✎' : ''}`), ...(c.server || []).map((n) => `${esc(n)} (모델 쪽에서 실행)`)].join(' · ')}</small>
         ${(c.config || []).map((f) => `<label class="pa-conn-cfg"><span>${esc(f.label)}</span><textarea rows="2" data-cfg="${esc(c.id)}" data-key="${esc(f.key)}" spellcheck="false">${esc(f.value)}</textarea></label>`).join('')}</div>
-        <div class="pa-conn-sw"><label><input type="checkbox" data-conn="${esc(c.id)}" data-k="enabled"${c.enabled ? ' checked' : ''}> 켜기</label>
+        <div class="pa-conn-sw">${c.planned ? '<small>키·토큰은 System › Settings</small>' : `<label><input type="checkbox" data-conn="${esc(c.id)}" data-k="enabled"${c.enabled ? ' checked' : ''}> 켜기</label>`}
         ${c.tools.some((t) => t.access === 'write') ? `<label title="끄면 바꾸는 일(✎)마다 승인을 묻습니다"><input type="checkbox" data-conn="${esc(c.id)}" data-k="autoApprove"${c.autoApprove ? ' checked' : ''}> 묻지 않고 실행</label>` : ''}</div></div>`).join('')}</div>
       <p class="pa-sub">필요한 연결이 없나요? 오른쪽 아래 채팅 버튼으로 ANA 를 열어 "○○ 연결을 추가해 줘"라고 하면 만들어 붙일 수 있습니다.</p>${buttons('')}`);
     dialog.querySelectorAll('[data-cfg]').forEach((ta) => { ta.onchange = async () => {
