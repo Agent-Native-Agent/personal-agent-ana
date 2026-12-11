@@ -2,6 +2,8 @@
    대시보드의 색·글꼴 변수와 mdHtml(마크다운)을 그대로 쓴다. 이 파일은 dashboard.html 을 고치지 않는다. */
 (() => {
   'use strict';
+  // System 탭의 Settings · Usage 갈래(따로 떨어진 파일)
+  document.head.appendChild(Object.assign(document.createElement('script'), { src: '/personal/ui/system.js', defer: true }));
   const root = document.getElementById('personalRoot');
   if (!root) return;
   const API = '/api/personal';
@@ -228,7 +230,7 @@
       ${field('나에 대해 (에이전트가 참고합니다)', 'about', s.about, 3)}
       <label class="pa-field"><span>모델</span><select name="model">${state.models.map((x) => `<option value="${x.id}"${x.id === s.model ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}${known ? '' : `<option selected>${esc(s.model)}</option>`}</select></label>
       <label class="pa-field"><span>생각의 깊이</span><select name="effort">${state.efforts.map((x) => `<option${x === s.effort ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
-      <div class="pa-field"><span>모델 연결</span><div class="pa-keyrow">${m.mode === 'key' ? `API 키 ${esc(m.hint)}` : m.mode === 'machine' ? '이 머신의 자격' : m.mode === 'mock' ? '연습 모드' : '연결 안 됨'}
+      <div class="pa-field"><span>모델 연결</span><div class="pa-keyrow">${m.needs === 'workspace' ? '워크스페이스 ID 필요 — System › Settings' : m.mode === 'key' ? `API 키 ${esc(m.hint)}` : m.mode === 'machine' ? '이 머신의 자격' : m.mode === 'mock' ? '연습 모드' : '연결 안 됨'}
         ${m.mode === 'key' || m.mode === 'machine' ? '<button class="pa-btn" value="unlink">연결 끊기</button>' : ''}</div></div>
       <div class="pa-field"><span>기억 (모든 세션 공유)</span><div class="pa-mem">${state.memory.length ? state.memory.map((x) => `<div><span>${esc(x.text)}</span><button class="pa-icon" data-mem="${esc(x.id)}" aria-label="지우기">✕</button></div>`).join('') : '<em>아직 기억한 것이 없습니다.</em>'}</div></div>
       <p class="pa-sub">캐릭터: 타이리 (Tyri) — Tyri Pixel Avatar by Taeyoung Kim (tykimos), 개인·비상업 용도 라이선스.</p>${buttons('저장')}`, async (f) => {

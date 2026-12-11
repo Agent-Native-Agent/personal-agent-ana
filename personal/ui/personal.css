@@ -124,3 +124,57 @@
 /* 좁은 데스크톱: 오른쪽 아래 ANA 채팅 버튼과 보내기 버튼이 겹치지 않게 */
 @media (min-width: 769px) and (max-width: 1240px) { body:not(.chatting) .pa-composer { padding-right: 88px; } }
 @media (prefers-reduced-motion: reduce) { .pa-typing i, .pa-spin { animation: none; } .pa-side { transition: none; } }
+
+/* ================= System › Settings · Usage (personal/ui/system.js) ================= */
+.ps { display: flex; flex-direction: column; gap: 12px; }
+.ps[hidden] { display: none; }
+.ps .sec-head { margin: 8px 2px 0; }
+.ps-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.ps-state { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ps-state i { width: 9px; height: 9px; border-radius: 50%; background: var(--success); flex: 0 0 auto; }
+.ps-state.warn i { background: var(--warm-fg); }
+.ps-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--text-sub); }
+.ps-field em { font-style: normal; color: var(--text-weak); }
+.ps input, .ps select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; min-width: 0; }
+.ps input:focus, .ps select:focus { outline: none; border-color: var(--acc); }
+.ps-help { margin: 0; font-size: 12.5px; color: var(--text-weak); line-height: 1.6; }
+.ps-help code, .ps-key code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--surface-2); border-radius: 4px; padding: 1px 5px; }
+.ps-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ps-actions .sp { flex: 1; }
+.ps .ib-btn.pri { background: var(--acc); color: var(--white); box-shadow: none; }
+.ps-keys { display: flex; flex-direction: column; }
+.ps-key { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.ps-key:first-child { border-top: 0; }
+.ps-key > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; align-items: flex-start; }
+.ps-key span { font-size: 12.5px; color: var(--text-weak); }
+.ps-key-b { display: flex; gap: 6px; flex: 0 0 auto; }
+.ps-empty { margin: 0; color: var(--text-weak); font-size: 13.5px; }
+.ps-add { display: grid; grid-template-columns: 1.1fr 1.4fr 1fr auto; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-2); }
+.ps-range { height: 34px; padding: 0 8px !important; font-size: 13px !important; }
+
+.ps-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ps-tile { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ps-tile span { font-size: 12.5px; color: var(--text-sub); }
+.ps-tile b { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ps-tile small { font-size: 12px; color: var(--text-weak); }
+.ps-chart-h { display: flex; justify-content: space-between; align-items: baseline; }
+.ps-chart-h span { font-size: 12.5px; color: var(--text-weak); }
+/* 한 계열 막대: 한 가지 색, 바닥선에 붙이고 위쪽만 둥글게, 막대 사이 2px */
+.ps-chart { position: relative; height: 150px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); padding-top: 26px; }
+.ps-col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; outline: none; }
+.ps-col i { width: min(100%, 28px); background: var(--acc); border-radius: 4px 4px 0 0; }
+.ps-col:hover i, .ps-col:focus-visible i { background: var(--acc-strong); }
+.ps-col:hover, .ps-col:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.ps-tip { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; font-size: 12px; background: var(--text); color: var(--bg); border-radius: var(--r-xs); padding: 3px 8px; pointer-events: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ps-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-weak); margin-top: -6px; }
+.ps-table { overflow-x: auto; }
+.ps-table summary { cursor: pointer; font-size: 13px; color: var(--text-sub); }
+.ps-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ps-table th, .ps-table td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--line-2); white-space: nowrap; }
+.ps-table th { border-top: 0; color: var(--text-weak); font-weight: 600; font-size: 12px; }
+.ps-table th:first-child, .ps-table td:first-child { text-align: left; }
+@media (max-width: 768px) {
+  .ps-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ps-add { grid-template-columns: 1fr; }
+  .ps-key { flex-direction: column; align-items: stretch; }
+}

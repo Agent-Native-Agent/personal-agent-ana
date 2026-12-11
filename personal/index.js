@@ -9,7 +9,7 @@ const { createStore } = require('./store');
 const { createConnectors } = require('./connectors');
 const { createEngine } = require('./engine');
 const { instructions } = require('./instructions');
-const { anthropicProvider, mockProvider, explain, MODELS, EFFORTS } = require('./provider');
+const { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, MODELS, EFFORTS } = require('./provider');
 
 const STATIC = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -34,15 +34,16 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     if (providerMode === 'mock') return provider || (provider = mockProvider());
     const sec = store.secrets(), mode = sec.mode || '';
     if (!mode) return null;
-    const key = `${mode}:${sec.apiKey || ''}`;
-    if (!provider || providerKey !== key) { provider = anthropicProvider(mode === 'key' ? { apiKey: sec.apiKey } : {}); providerKey = key; }
+    const key = `${mode}:${sec.apiKey || ''}:${sec.workspaceId || ''}`;
+    if (!provider || providerKey !== key) { provider = anthropicProvider({ ...(mode === 'key' ? { apiKey: sec.apiKey } : {}), workspaceId: sec.workspaceId || '' }); providerKey = key; }
     return provider;
   }
   const modelState = () => {
     if (providerFactory || providerMode === 'mock') return { ready: true, mode: 'mock' };
     const sec = store.secrets();
     // 키는 끝 4자만 — 무엇이 들어 있는지 알아볼 수 있을 만큼만 보여 준다.
-    return { ready: !!sec.mode, mode: sec.mode || '', hint: sec.mode === 'key' && sec.apiKey ? `…${sec.apiKey.slice(-4)}` : '', savedAt: sec.savedAt || '' };
+    return { ready: !!sec.mode, mode: sec.mode || '', hint: sec.mode === 'key' && sec.apiKey ? `…${sec.apiKey.slice(-4)}` : '', savedAt: sec.savedAt || '',
+      workspaceId: sec.workspaceId || '', verified: sec.verified !== false, needs: sec.needs || '' };
   };
 
   const engine = createEngine({ store, connectors, getProvider, instructions, emit });
@@ -134,16 +135,68 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     // 모델 키 넣기: 비용 없는 호출로 확인한 뒤에만 저장한다. 값은 다시 내보내지 않는다.
     if (a === 'setup' && method === 'POST') {
       if (providerFactory || providerMode === 'mock') return json(200, { ok: true, model: modelState() });
+      const old = store.secrets();
       const mode = body.mode === 'machine' ? 'machine' : 'key';
-      const apiKey = mode === 'key' ? String(body.apiKey || '').trim() : '';
+      // apiKey 를 비워 보내면 저장된 키를 그대로 쓴다(워크스페이스 ID 만 바꿀 때).
+      const apiKey = mode === 'key' ? (String(body.apiKey || '').trim() || old.apiKey || '') : '';
+      const workspaceId = typeof body.workspaceId === 'string' ? body.workspaceId.trim() : (old.workspaceId || '');
       if (mode === 'key' && (apiKey.length < 20 || /\s/.test(apiKey))) return json(400, { error: '키 모양이 올바르지 않습니다.' });
-      try { await anthropicProvider(mode === 'key' ? { apiKey } : {}).check(); }
-      catch (e) { const x = explain(e); return json(400, { error: mode === 'machine' && x.code === 'error' ? '이 머신에서 쓸 수 있는 Claude API 자격을 찾지 못했습니다.' : x.message }); }
-      store.saveSecrets({ mode, ...(mode === 'key' ? { apiKey } : {}), savedAt: new Date().toISOString() });
+      if (workspaceId && !/^[A-Za-z0-9_-]{4,80}$/.test(workspaceId)) return json(400, { error: '워크스페이스 ID 모양이 올바르지 않습니다(wrkspc_…).' });
+      const keep = { ...(old.keys ? { keys: old.keys } : {}) };
+      const base = { ...keep, mode, ...(mode === 'key' ? { apiKey } : {}), ...(workspaceId ? { workspaceId } : {}), savedAt: new Date().toISOString() };
+      try { await anthropicProvider({ ...(mode === 'key' ? { apiKey } : {}), workspaceId }).check(); }
+      catch (e) {
+        // 키는 맞지만 워크스페이스를 알려 줘야 하는 경우: 키는 저장해 두고, 무엇이 더 필요한지 알린다.
+        if (needsWorkspace(e)) { store.saveSecrets({ ...base, verified: false, needs: 'workspace' }); provider = null; return json(200, { ok: true, model: modelState(), needs: 'workspace', message: explain(e).message }); }
+        const x = explain(e);
+        return json(400, { error: mode === 'machine' && x.code === 'error' ? '이 머신에서 쓸 수 있는 Claude API 자격을 찾지 못했습니다.' : x.message });
+      }
+      store.saveSecrets({ ...base, verified: true });
       provider = null;
       return json(200, { ok: true, model: modelState() });
     }
-    if (a === 'setup' && method === 'DELETE') { store.saveSecrets({}); provider = null; return json(200, { ok: true, model: modelState() }); }
+    if (a === 'setup' && method === 'DELETE') { const k = store.secrets().keys; store.saveSecrets(k ? { keys: k } : {}); provider = null; return json(200, { ok: true, model: modelState() }); }
+
+    // 키·토큰 등록부. 값은 받기만 하고 내보내지 않는다(끝 4자와 저장 시각만).
+    if (a === 'keys') {
+      const listKeys = () => {
+        const saved = store.keys(), fields = connectors.secretFields(), seen = new Set(fields.map((f) => f.name));
+        const row = (name, label, extra = {}) => { const k = saved[name]; return { name, label, set: !!k, hint: k ? `…${String(k.value).slice(-4)}` : '', note: k ? k.note : '', savedAt: k ? k.savedAt : '', ...extra }; };
+        return [...fields.map((f) => row(f.name, f.label, { declared: true, required: f.required })), ...Object.keys(saved).filter((n) => !seen.has(n)).sort().map((n) => row(n, n, { declared: false }))];
+      };
+      if (!b && method === 'GET') return json(200, { model: modelState(), keys: listKeys() });
+      if (!b && method === 'POST') {
+        const name = String(body.name || '').trim(), value = String(body.value || '').trim();
+        if (!store.KEY_NAME.test(name)) return json(400, { error: '이름은 영문자로 시작하고 영문·숫자·_ . - 만 쓸 수 있습니다.' });
+        if (!value || value.length > 8000) return json(400, { error: '값이 비었거나 너무 깁니다.' });
+        store.setKey(name, value, body.note);
+        return json(200, { ok: true, keys: listKeys() });
+      }
+      if (b && method === 'DELETE') return json(store.removeKey(b) ? 200 : 404, { ok: true, keys: listKeys() });
+    }
+
+    // 사용량: 일별·모델별·세션별 합계와 예상 비용
+    if (a === 'usage' && method === 'GET') {
+      const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 14));
+      const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (days - 1));
+      const rows = store.usage(start.getTime());
+      const zero = () => ({ calls: 0, in: 0, out: 0, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 0 });
+      const add = (t, r) => { const c = costUsd(r); t.calls++; t.in += r.in || 0; t.out += r.out || 0; t.cacheRead += r.cacheRead || 0; t.cacheWrite += r.cacheWrite || 0; if (c === null) t.unpriced++; else t.cost += c; return t; };
+      const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const byDay = new Map(), byModel = new Map(), bySession = new Map(), total = zero(), today = zero(), todayKey = dayKey(new Date());
+      for (let i = 0; i < days; i++) { const d = new Date(start); d.setDate(d.getDate() + i); byDay.set(dayKey(d), zero()); }
+      for (const r of rows) {
+        const k = dayKey(new Date(r.at));
+        add(total, r); if (byDay.has(k)) add(byDay.get(k), r); if (k === todayKey) add(today, r);
+        add(byModel.get(r.model) || byModel.set(r.model, zero()).get(r.model), r);
+        add(bySession.get(r.session) || bySession.set(r.session, zero()).get(r.session), r);
+      }
+      const title = (id) => { const x = store.load(id); return x ? x.title : '(지운 세션)'; };
+      return json(200, { days, total, today,
+        byDay: [...byDay].map(([day, t]) => ({ day, ...t })),
+        byModel: [...byModel].map(([model, t]) => ({ model, ...t })).sort((x, y) => y.cost - x.cost),
+        bySession: [...bySession].map(([id, t]) => ({ id, title: title(id), ...t })).sort((x, y) => y.cost - x.cost).slice(0, 30) });
+    }
 
     if (a === 'settings' && method === 'POST') {
       const patch = {};

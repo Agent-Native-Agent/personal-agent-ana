@@ -106,6 +106,9 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
         notice(s, x.message, 'error'); return;
       }
       push(s, { role: 'assistant', content: message.content, model: message.model || settings.model, usage: usageOf(message.usage) });
+      const u = message.usage || {};
+      store.addUsage({ at: new Date().toISOString(), session: s.id, model: message.model || settings.model, in: u.input_tokens || 0, out: u.output_tokens || 0,
+        cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0 });
       emit({ type: 'delta-end', id: s.id, mid }); emit({ type: 'session', id: s.id });
       if (message.stop_reason === 'refusal') { notice(s, '이 요청은 모델의 안전 기준 때문에 답하지 못했습니다.', 'error'); return; }
       const uses = message.content.filter((b) => b.type === 'tool_use');

@@ -154,3 +154,38 @@ test('the web connector refuses private addresses and strips markup', async () =
   assert.match(t.text, /One\s+Two/);
   assert.ok(!t.text.includes('x()'));
 });
+
+test('keys and tokens are stored but never returned; connectors read only their own', async () => {
+  let seen = '';
+  const vault = { id: 'vault', name: 'Vault', description: 'test', config: [{ key: 'token', label: 'Token', type: 'secret', required: true }],
+    tools: [{ name: 'peek', access: 'read', description: 'peek', input: { type: 'object', properties: {} }, run: async (ctx) => { seen = `${ctx.secret('token')}|${ctx.secret('other')}`; return { ok: true }; } }] };
+  const t = make({ extra: [vault], script: [use('vault__peek', {}), text('ok')] });
+  let r = (await request(t.api, 'GET', '/api/personal/keys')).json;
+  assert.deepEqual(r.keys.map((k) => [k.name, k.set, k.required]), [['vault.token', false, true]]);       // 연결이 선언한 칸이 먼저 보인다
+  await request(t.api, 'POST', '/api/personal/keys', { body: { name: 'vault.token', value: 'fake-token-value-9876' } });
+  await request(t.api, 'POST', '/api/personal/keys', { body: { name: 'elsewhere.other', value: 'fake-other-value-5555', note: 'memo' } });
+  assert.equal((await request(t.api, 'POST', '/api/personal/keys', { body: { name: 'bad name', value: 'x' } })).code, 400);
+  r = (await request(t.api, 'GET', '/api/personal/keys')).json;
+  assert.equal(r.keys.find((k) => k.name === 'vault.token').hint, '…9876');
+  assert.ok(!JSON.stringify(r).includes('fake-token-value') && !JSON.stringify(r).includes('fake-other-value'));
+  await (await t.api.engine.send('main', 'peek')).done;
+  assert.equal(seen, 'fake-token-value-9876|');                                                           // 남의 키는 못 읽는다
+  assert.equal((await request(t.api, 'DELETE', '/api/personal/keys/elsewhere.other', { body: {} })).json.keys.length, 1);
+  t.close();
+});
+
+test('every model call is counted, and usage adds up by day, model and session', async () => {
+  const t = make({ script: [text('one'), text('two')] });
+  await (await t.api.engine.send('main', 'a')).done;
+  t.api.store.addUsage({ at: new Date().toISOString(), session: 'main', model: 'claude-opus-5-5', in: 1_000_000, out: 100_000, cacheRead: 1_000_000, cacheWrite: 0 });
+  t.api.store.addUsage({ at: new Date(Date.now() - 40 * 864e5).toISOString(), session: 'main', model: 'claude-opus-5-5', in: 5, out: 5, cacheRead: 0, cacheWrite: 0 });   // 기간 밖
+  const u = (await request(t.api, 'GET', '/api/personal/usage?days=7')).json;
+  assert.equal(u.byDay.length, 7);
+  assert.equal(u.total.calls, 2);                                    // 가짜 모델 호출 1 + 넣은 것 1
+  assert.equal(u.today.calls, 2);
+  assert.ok(Math.abs(u.total.cost - (4 + 2 + 0.2)) < 1e-9);          // 입력 $4 + 출력 $2 + 캐시 읽기 $0.2
+  assert.equal(u.byModel.find((m) => m.model === 'mock').unpriced, 1);
+  assert.equal(u.bySession[0].title, '메인');
+  assert.ok(!fs.readFileSync(path.join(t.dataDir, 'personal/usage.jsonl'), 'utf8').includes('one'));   // 내용은 적지 않는다
+  t.close();
+});

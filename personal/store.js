@@ -34,6 +34,26 @@ function createStore({ dataDir }) {
   const saveSettings = (patch) => { const s = { ...settings(), ...patch }; write('settings.json', s); return s; };
   const secrets = () => read('secrets.json', {});
   const saveSecrets = (s) => write('secrets.json', s);
+  // 등록한 키·토큰(모델 키 말고 연결·기타용). 이름 → { value, note, savedAt }
+  const KEY_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,60}$/;
+  const keys = () => secrets().keys || {};
+  function setKey(name, value, note = '') {
+    if (!KEY_NAME.test(name)) return false;
+    const sec = secrets();
+    sec.keys = { ...(sec.keys || {}), [name]: { value: String(value), note: String(note || '').slice(0, 200), savedAt: new Date().toISOString() } };
+    saveSecrets(sec); return true;
+  }
+  function removeKey(name) { const sec = secrets(); if (!sec.keys || !(name in sec.keys)) return false; delete sec.keys[name]; saveSecrets(sec); return true; }
+
+  // 사용량: 모델 호출 한 번에 한 줄(토큰 수만 — 대화 내용·키는 적지 않는다)
+  const usageFile = file('usage.jsonl');
+  function addUsage(row) { try { fs.appendFileSync(usageFile, JSON.stringify(row) + '\n', { mode: 0o600 }); } catch {} }
+  function usage(sinceMs) {
+    let raw = ''; try { raw = fs.readFileSync(usageFile, 'utf8'); } catch { return []; }
+    const out = [];
+    for (const line of raw.split('\n')) { if (!line) continue; try { const r = JSON.parse(line); if (Date.parse(r.at) >= sinceMs) out.push(r); } catch {} }
+    return out;
+  }
   const owner = () => read('owner.json', null);
   const saveOwner = (email) => write('owner.json', { email, claimedAt: new Date().toISOString() });
 
@@ -86,7 +106,7 @@ function createStore({ dataDir }) {
     cache.delete(id); fs.rmSync(file(sessFile(id)), { force: true }); return true;
   }
 
-  return { dir, MAIN, newId, settings, saveSettings, secrets, saveSecrets, owner, saveOwner,
+  return { dir, MAIN, newId, settings, saveSettings, secrets, saveSecrets, keys, setKey, removeKey, KEY_NAME, addUsage, usage, owner, saveOwner,
     memory, addMemory, removeMemory, load, save, create, ensureMain, list, remove };
 }
 

@@ -17,8 +17,22 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 const SERVER_FALLBACK = new Set(['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1']);
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
+// 예상 비용 계산용 단가(USD / 100만 토큰). 캐시에 쓰는 입력은 입력 단가의 1.25배로 본다. 표에 없는 모델은 비용을 내지 않는다.
+const PRICES = {
+  'claude-opus-5-5': { in: 4, out: 20, cacheRead: 0.2 },
+  'claude-sonnet-5-5': { in: 2, out: 10, cacheRead: 0.1 },
+  'claude-haiku-5-5': { in: 0.1, out: 0.5, cacheRead: 0.01 },
+  'claude-fable-5-2': { in: 8, out: 40, cacheRead: 0.2 },
+};
+function costUsd(r) {
+  const p = PRICES[r.model]; if (!p) return null;
+  return ((r.in || 0) * p.in + (r.cacheWrite || 0) * p.in * 1.25 + (r.cacheRead || 0) * p.cacheRead + (r.out || 0) * p.out) / 1e6;
+}
+const needsWorkspace = (err) => err instanceof Anthropic.BadRequestError && /workspace/i.test(String(err.message || ''));
+
 // 사람에게 보여 줄 오류 — 키·요청 본문은 넣지 않는다.
 function explain(err) {
+  if (needsWorkspace(err)) return { code: 'workspace', message: '이 키는 특정 워크스페이스에 묶여 있지 않습니다. System › Settings 에서 워크스페이스 ID(wrkspc_…)를 넣어 주세요.' };
   if (err instanceof Anthropic.AuthenticationError) return { code: 'auth', message: '모델 키가 맞지 않거나 만료되었습니다. 설정에서 키를 다시 넣어 주세요.' };
   if (err instanceof Anthropic.PermissionDeniedError) return { code: 'permission', message: '이 키로는 선택한 모델을 쓸 수 없습니다.' };
   if (err instanceof Anthropic.NotFoundError) return { code: 'model', message: '선택한 모델을 찾을 수 없습니다. 설정에서 모델을 확인해 주세요.' };
@@ -30,8 +44,10 @@ function explain(err) {
 }
 
 // apiKey 가 없으면 SDK 가 이 머신의 자격(ANTHROPIC_API_KEY · ANTHROPIC_AUTH_TOKEN · `ant auth login`)을 찾는다.
-function anthropicProvider({ apiKey } = {}) {
-  const client = apiKey ? new Anthropic({ apiKey }) : new Anthropic();
+// workspaceId: 워크스페이스에 묶이지 않은 키는 어느 워크스페이스로 쓸지 헤더로 알려야 한다.
+function anthropicProvider({ apiKey, workspaceId } = {}) {
+  const opts = workspaceId ? { defaultHeaders: { 'anthropic-workspace-id': workspaceId } } : {};
+  const client = apiKey ? new Anthropic({ apiKey, ...opts }) : new Anthropic(opts);
   return {
     id: 'anthropic',
     async check() { await client.models.list({ limit: 1 }); return true; },
@@ -79,4 +95,4 @@ function mockProvider({ script } = {}) {
   };
 }
 
-module.exports = { anthropicProvider, mockProvider, explain, MODELS, EFFORTS };
+module.exports = { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, PRICES, MODELS, EFFORTS };

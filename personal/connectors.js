@@ -54,6 +54,8 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
     const f = (name) => path.join(d, path.basename(name));
     return {
       dataDir: d,
+      // System › Settings 에 등록한 키·토큰. 이 연결의 것(<id>.<이름>)만 읽는다.
+      secret(name) { const k = store.keys()[`${id}.${name}`]; return k ? k.value : ''; },
       readJson(name, fallback) { try { return JSON.parse(fs.readFileSync(f(name), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } },
       writeJson(name, value) { const tmp = `${f(name)}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(value, null, 1), { mode: 0o600 }); fs.renameSync(tmp, f(name)); },
     };
@@ -73,6 +75,9 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
     store.saveSettings({ connectors: { ...cur, [id]: next } });
     return next;
   }
+
+  // 연결이 선언한 비밀 설정 항목 — 설정 화면이 등록 칸으로 보여 준다.
+  const secretFields = () => [...all.values()].flatMap((c) => (c.config || []).filter((f) => f.type === 'secret').map((f) => ({ name: `${c.id}.${f.key}`, label: `${c.name} — ${f.label || f.key}`, required: !!f.required })));
 
   // 화면용 목록 — 설정 값·비밀은 내보내지 않는다.
   const list = () => [...all.values()].map((c) => ({ id: c.id, name: c.name, description: c.description, version: c.version || '',
@@ -103,7 +108,7 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
     return JSON.stringify(input, null, 1).slice(0, 600);
   };
 
-  return { list, toolDefs, find, run, preview, setState, has: (id) => all.has(id) };
+  return { list, toolDefs, find, run, preview, setState, secretFields, has: (id) => all.has(id) };
 }
 
 module.exports = { createConnectors, checkInput };
