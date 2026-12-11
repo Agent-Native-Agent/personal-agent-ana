@@ -1,0 +1,109 @@
+'use strict';
+// 연결(connector) 로더 — connectors/<id>/connector.js 를 읽어 모양을 확인하고, 켜진 연결의 도구만 에이전트에 준다.
+// 연결의 모양은 docs/personal-agent/PRD.md 5장.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const NAME_RE = /^[a-z][a-z0-9_]{0,30}$/;
+
+function validate(c, id) {
+  const bad = (why) => { throw new Error(`connector ${id}: ${why}`); };
+  if (!c || c.id !== id) bad('id must match its folder name');
+  if (!NAME_RE.test(id)) bad('id must be lowercase letters, digits or _');
+  if (!c.name || !c.description) bad('name and description are required');
+  if (!Array.isArray(c.tools)) bad('tools must be an array');
+  for (const t of c.tools) {
+    if (!NAME_RE.test(t.name || '')) bad(`tool name "${t.name}" is not valid`);
+    if (!['read', 'write'].includes(t.access)) bad(`tool ${t.name}: access must be read or write`);
+    if (typeof t.run !== 'function' || !t.description || !t.input || t.input.type !== 'object') bad(`tool ${t.name}: description, input (JSON Schema object) and run are required`);
+  }
+  return c;
+}
+
+// 모델이 준 입력을 도구의 JSON Schema 로 한 번 더 본다(필수 항목·기본 타입·enum). 깊은 검증은 도구가 한다.
+function checkInput(schema, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'input must be an object';
+  for (const k of schema.required || []) if (input[k] === undefined || input[k] === null) return `missing "${k}"`;
+  for (const [k, v] of Object.entries(input)) {
+    const p = (schema.properties || {})[k];
+    if (!p) { if (schema.additionalProperties === false) return `unknown field "${k}"`; continue; }
+    const t = Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
+    const want = p.type === 'integer' ? 'number' : p.type;
+    if (want && t !== want) return `"${k}" must be ${p.type}`;
+    if (p.type === 'integer' && !Number.isInteger(v)) return `"${k}" must be an integer`;
+    if (p.enum && !p.enum.includes(v)) return `"${k}" must be one of ${p.enum.join(', ')}`;
+  }
+  return '';
+}
+
+function createConnectors({ root, dataDir, store, extra = [] }) {
+  const all = new Map();
+  const dir = path.join(root, 'connectors');
+  let ids = [];
+  try { ids = fs.readdirSync(dir).filter((d) => !d.startsWith('_') && fs.existsSync(path.join(dir, d, 'connector.js'))); } catch {}
+  for (const id of ids.sort()) {
+    try { all.set(id, validate(require(path.join(dir, id, 'connector.js')), id)); }
+    catch (e) { console.error(`[personal] ${e.message} — skipped`); }
+  }
+  for (const c of extra) all.set(c.id, validate(c, c.id));   // 테스트가 넣는 연결
+
+  // 연결마다 자기 폴더만 본다: ANA_DATA_DIR/connectors/<id>/
+  function ctxFor(id) {
+    const d = path.join(dataDir, 'connectors', id);
+    fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    const f = (name) => path.join(d, path.basename(name));
+    return {
+      dataDir: d,
+      readJson(name, fallback) { try { return JSON.parse(fs.readFileSync(f(name), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } },
+      writeJson(name, value) { const tmp = `${f(name)}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(value, null, 1), { mode: 0o600 }); fs.renameSync(tmp, f(name)); },
+    };
+  }
+
+  const stateOf = (c) => {
+    const s = (store.settings().connectors || {})[c.id] || {};
+    return { enabled: s.enabled !== undefined ? !!s.enabled : c.defaultEnabled !== false,
+      autoApprove: s.autoApprove !== undefined ? !!s.autoApprove : !!c.local };
+  };
+  function setState(id, patch) {
+    const c = all.get(id); if (!c) return null;
+    const cur = store.settings().connectors || {};
+    const next = { ...stateOf(c) };
+    if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+    if (typeof patch.autoApprove === 'boolean') next.autoApprove = patch.autoApprove;
+    store.saveSettings({ connectors: { ...cur, [id]: next } });
+    return next;
+  }
+
+  // 화면용 목록 — 설정 값·비밀은 내보내지 않는다.
+  const list = () => [...all.values()].map((c) => ({ id: c.id, name: c.name, description: c.description, version: c.version || '',
+    local: !!c.local, ...stateOf(c), tools: c.tools.map((t) => ({ name: t.name, access: t.access, description: t.description })) }));
+
+  // 모델에 줄 도구 정의(이름은 <연결>__<도구>). 순서를 고정해 프롬프트 캐시가 깨지지 않게 한다.
+  function toolDefs() {
+    const out = [];
+    for (const c of all.values()) {
+      if (!stateOf(c).enabled) continue;
+      for (const t of c.tools) out.push({ name: `${c.id}__${t.name}`, description: `[${c.name}] ${t.description}`, input_schema: t.input });
+    }
+    return out;
+  }
+  function find(fullName) {
+    const i = String(fullName).indexOf('__'); if (i < 0) return null;
+    const c = all.get(fullName.slice(0, i)); if (!c || !stateOf(c).enabled) return null;
+    const tool = c.tools.find((t) => t.name === fullName.slice(i + 2)); if (!tool) return null;
+    return { connector: c, tool, needsApproval: tool.access === 'write' && !stateOf(c).autoApprove };
+  }
+  async function run(found, input) {
+    const err = checkInput(found.tool.input, input);
+    if (err) throw Object.assign(new Error(`invalid input: ${err}`), { userFacing: true });
+    return found.tool.run(ctxFor(found.connector.id), input);
+  }
+  const preview = (found, input) => {
+    try { if (found.tool.preview) return String(found.tool.preview(input)).slice(0, 600); } catch {}
+    return JSON.stringify(input, null, 1).slice(0, 600);
+  };
+
+  return { list, toolDefs, find, run, preview, setState, has: (id) => all.has(id) };
+}
+
+module.exports = { createConnectors, checkInput };

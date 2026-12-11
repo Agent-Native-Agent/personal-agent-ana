@@ -1,3 +1,30 @@
+# personal-agent-ana
+
+**A personal agent you chat with, on your own machine — built on [ANA (Agent-Native Agent)](https://github.com/tykimos/agent-native-agent).**
+
+- **The Work tab is the chat.** Sessions on the left (one *main* session, plus any you or the agent open for a topic or mission), the conversation on the right. Every session shares the same memory, tools and permissions.
+- **The ANA coding chat is one button away** (bottom right). It is the coding agent in tmux that grows this app — ask it to add a connector or a feature the personal agent lacks.
+- **Connectors plug in.** Each is a folder under `connectors/` that declares its tools. Included now: notes & todos (local) and web page reading. Tools that change something outside wait for your approval.
+
+```sh
+git clone https://github.com/Agent-Native-Agent/personal-agent-ana ~/ana/personal-agent-ana
+cd ~/ana/personal-agent-ana
+npm ci
+npm start        # → http://127.0.0.1:8809  → Work
+```
+
+On first open, paste a Claude API key (or use the credentials already on the machine: `ant auth login`, or `ANTHROPIC_API_KEY`). The key is checked, stored only in the data folder (`ANA_DATA_DIR`, default `.ana/`, mode 600) and never shown again. `PERSONAL_PROVIDER=mock npm start` runs a practice mode that sends nothing out. tmux and a coding-agent CLI are needed only for the ANA chat.
+
+The personal agent calls the Claude API (billed to your API account); the ANA chat uses your coding agent's own sign-in. Plan and design: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md) (Korean for now).
+
+**Licenses.** The code is AGPL-3.0, same as ANA. The character **타이리 (Tyri)** — Tyri Pixel Avatar by Taeyoung Kim (tykimos) — in `personal/tyri/` has its own personal / noncommercial license; see [personal/tyri/ATTRIBUTION.md](personal/tyri/ATTRIBUTION.md). Delete that folder if those terms do not fit your use.
+
+**English** · [한국어](README.ko.md)
+
+---
+
+*Below: the README of ANA, the runtime this app is built on.*
+
 <div align="center">
 
 <img src="docs/assets/ana-logo.png" width="92" alt="ANA logo" />

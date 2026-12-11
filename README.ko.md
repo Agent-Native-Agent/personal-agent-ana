@@ -1,3 +1,30 @@
+# personal-agent-ana
+
+**내 머신에서 도는, 대화하는 개인 에이전트 — [ANA (Agent-Native Agent)](https://github.com/tykimos/agent-native-agent) 위에 만들었습니다.**
+
+- **Work 탭이 곧 채팅입니다.** 왼쪽에 세션 목록(늘 있는 *메인* 세션과, 내가 만들거나 에이전트가 주제·미션별로 여는 세션), 오른쪽에 대화. 모든 세션이 기억·도구·권한을 함께 씁니다.
+- **ANA 코딩 채팅은 버튼 하나 뒤에 있습니다**(오른쪽 아래). 이 앱을 키우는 tmux 속 코딩 에이전트입니다 — 개인 에이전트가 못 하는 연결이나 기능을 만들어 달라고 하면 됩니다.
+- **연결은 꽂는 구조입니다.** `connectors/` 아래 폴더 하나가 연결 하나이고, 자기 도구를 선언합니다. 지금 들어 있는 것: 메모·할 일(로컬), 웹 페이지 읽기. 바깥을 바꾸는 도구는 승인을 기다립니다.
+
+```sh
+git clone https://github.com/Agent-Native-Agent/personal-agent-ana ~/ana/personal-agent-ana
+cd ~/ana/personal-agent-ana
+npm ci
+npm start        # → http://127.0.0.1:8809  → Work
+```
+
+처음 열면 Claude API 키를 붙여 넣습니다(또는 머신에 이미 있는 자격: `ant auth login`, `ANTHROPIC_API_KEY`). 키는 확인한 뒤 데이터 폴더(`ANA_DATA_DIR`, 기본 `.ana/`, 권한 600)에만 저장하고 다시 보여 주지 않습니다. `PERSONAL_PROVIDER=mock npm start` 는 바깥으로 아무것도 보내지 않는 연습 모드입니다. tmux 와 코딩 에이전트 CLI 는 ANA 채팅을 쓸 때만 필요합니다.
+
+개인 에이전트는 Claude API 를 부르고(내 API 계정으로 과금), ANA 채팅은 코딩 에이전트의 로그인(구독)을 씁니다. 계획과 설계: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md).
+
+**라이선스.** 코드는 ANA 와 같은 AGPL-3.0 입니다. `personal/tyri/` 의 캐릭터 **타이리 (Tyri)** — Tyri Pixel Avatar by Taeyoung Kim (tykimos) — 는 따로 개인·비상업 라이선스를 따릅니다. [personal/tyri/ATTRIBUTION.md](personal/tyri/ATTRIBUTION.md) 를 보세요. 그 조건이 맞지 않으면 폴더를 지우면 됩니다.
+
+[English](README.md) · **한국어**
+
+---
+
+*아래는 이 앱의 기반인 ANA 런타임의 README 입니다.*
+
 <div align="center">
 
 <img src="docs/assets/ana-logo.png" width="92" alt="ANA logo" />

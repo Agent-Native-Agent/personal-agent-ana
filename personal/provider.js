@@ -1,0 +1,82 @@
+'use strict';
+// 모델 공급자 — 개인 에이전트는 Claude API(Anthropic 공식 SDK)로 돈다.
+// ANA 코딩 채팅(tmux·구독)과는 별개의 길이다.
+//   stream({ model, effort, system, messages, tools, signal, onText }) → { content, stop_reason, usage, model }
+//   check() → 비용이 들지 않는 호출로 키를 확인한다.
+const sdk = require('@anthropic-ai/sdk');
+const Anthropic = sdk.default || sdk.Anthropic || sdk;
+
+const MODELS = [
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
+];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+// 안전 분류기가 요청을 거절하면 같은 호출 안에서 다른 모델이 이어받게 한다(서버 쪽 fallback).
+const SERVER_FALLBACK = new Set(['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1']);
+const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+
+// 사람에게 보여 줄 오류 — 키·요청 본문은 넣지 않는다.
+function explain(err) {
+  if (err instanceof Anthropic.AuthenticationError) return { code: 'auth', message: '모델 키가 맞지 않거나 만료되었습니다. 설정에서 키를 다시 넣어 주세요.' };
+  if (err instanceof Anthropic.PermissionDeniedError) return { code: 'permission', message: '이 키로는 선택한 모델을 쓸 수 없습니다.' };
+  if (err instanceof Anthropic.NotFoundError) return { code: 'model', message: '선택한 모델을 찾을 수 없습니다. 설정에서 모델을 확인해 주세요.' };
+  if (err instanceof Anthropic.RateLimitError) return { code: 'rate', message: '요청 한도에 걸렸습니다. 잠시 뒤 다시 보내 주세요.' };
+  if (err instanceof Anthropic.APIUserAbortError) return { code: 'aborted', message: '중단했습니다.' };
+  if (err instanceof Anthropic.APIConnectionError) return { code: 'network', message: '모델 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.' };
+  if (err instanceof Anthropic.APIError) return { code: 'api', message: `모델 서버 오류(${err.status || '?'})입니다. 잠시 뒤 다시 시도해 주세요.` };
+  return { code: 'error', message: '답변을 만들지 못했습니다.' };
+}
+
+// apiKey 가 없으면 SDK 가 이 머신의 자격(ANTHROPIC_API_KEY · ANTHROPIC_AUTH_TOKEN · `ant auth login`)을 찾는다.
+function anthropicProvider({ apiKey } = {}) {
+  const client = apiKey ? new Anthropic({ apiKey }) : new Anthropic();
+  return {
+    id: 'anthropic',
+    async check() { await client.models.list({ limit: 1 }); return true; },
+    async stream({ model, effort, system, messages, tools, signal, onText }) {
+      const params = { model, max_tokens: 64000, system, messages, cache_control: { type: 'ephemeral' }, output_config: { effort } };
+      if (tools && tools.length) params.tools = tools;
+      const s = SERVER_FALLBACK.has(model)
+        ? client.beta.messages.stream({ ...params, betas: [FALLBACK_BETA], fallbacks: 'default' }, { signal })
+        : client.messages.stream(params, { signal });
+      if (onText) s.on('text', onText);
+      return s.finalMessage();
+    },
+  };
+}
+
+// 키 없이 화면·흐름을 확인하는 가짜 공급자(PERSONAL_PROVIDER=mock, 테스트). 바깥으로 아무것도 보내지 않는다.
+function mockProvider({ script } = {}) {
+  let n = 0;
+  return {
+    id: 'mock',
+    async check() { return true; },
+    async stream({ messages, tools, signal, onText }) {
+      const step = script && script[n++];
+      const last = messages[messages.length - 1];
+      let content;
+      if (step) content = step;
+      else if (Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result')) content = [{ type: 'text', text: '처리했습니다. (연습 모드 응답)' }];
+      else {
+        const text = typeof last.content === 'string' ? last.content : '';
+        const add = (tools || []).find((t) => t.name === 'notes__add');
+        content = add && /할\s*일|todo/i.test(text)
+          ? [{ type: 'tool_use', id: `toolu_mock_${Date.now()}`, name: 'notes__add', input: { kind: 'todo', text: text.slice(0, 120) } }]
+          : [{ type: 'text', text: `연습 모드입니다 — 모델 키를 넣으면 실제로 답합니다.\n\n받은 말: ${text.slice(0, 200)}` }];
+      }
+      for (const b of content) {
+        if (b.type !== 'text') continue;
+        for (const piece of b.text.match(/.{1,12}/gs) || []) {
+          if (signal && signal.aborted) throw Object.assign(new Error('aborted'), { mockAbort: true });
+          if (onText) onText(piece);
+          await new Promise((r) => setTimeout(r, 5));
+        }
+      }
+      return { content, stop_reason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, model: 'mock' };
+    },
+  };
+}
+
+module.exports = { anthropicProvider, mockProvider, explain, MODELS, EFFORTS };

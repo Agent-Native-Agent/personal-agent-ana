@@ -1,0 +1,93 @@
+'use strict';
+// 개인 에이전트의 저장소 — 모두 ANA_DATA_DIR/personal/ 안의 JSON 파일(권한 600).
+//   settings.json   모델·말투·연결 켜짐 상태(비밀 아님)
+//   secrets.json    모델 키(화면·응답으로 나가지 않는다)
+//   owner.json      이 에이전트의 주인(신원 헤더가 있는 배포에서만)
+//   memory.json     세션들이 함께 쓰는 기억
+//   sessions/<id>.json  세션 하나: 제목·미션·대화
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const MAIN = 'main';
+const newId = (p) => `${p}_${crypto.randomBytes(6).toString('hex')}`;
+
+function createStore({ dataDir }) {
+  const dir = path.join(dataDir, 'personal');
+  const sessDir = path.join(dir, 'sessions');
+  fs.mkdirSync(sessDir, { recursive: true, mode: 0o700 });
+
+  const file = (name) => path.join(dir, name);
+  function read(name, fallback) {
+    try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); }
+    catch (e) { if (e.code === 'ENOENT') return fallback; throw new Error(`personal store: cannot read ${name}`); }
+  }
+  function write(name, value) {
+    const f = file(name), tmp = `${f}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(value, null, 1), { mode: 0o600 });
+    fs.renameSync(tmp, f);
+  }
+
+  // ---- 설정 ----
+  const DEFAULTS = { model: 'claude-opus-5-5', effort: 'medium', agentName: '타이리', about: '', connectors: {} };
+  const settings = () => ({ ...DEFAULTS, ...read('settings.json', {}) });
+  const saveSettings = (patch) => { const s = { ...settings(), ...patch }; write('settings.json', s); return s; };
+  const secrets = () => read('secrets.json', {});
+  const saveSecrets = (s) => write('secrets.json', s);
+  const owner = () => read('owner.json', null);
+  const saveOwner = (email) => write('owner.json', { email, claimedAt: new Date().toISOString() });
+
+  // ---- 기억(모든 세션 공유) ----
+  const memory = () => read('memory.json', { items: [] }).items;
+  function addMemory(text) {
+    const items = memory();
+    const item = { id: newId('mem'), text: String(text).trim().slice(0, 2000), at: new Date().toISOString() };
+    items.push(item); write('memory.json', { items }); return item;
+  }
+  function removeMemory(id) {
+    const items = memory(), next = items.filter((m) => m.id !== id);
+    if (next.length === items.length) return false;
+    write('memory.json', { items: next }); return true;
+  }
+
+  // ---- 세션 ----
+  const cache = new Map();
+  const sessFile = (id) => path.join('sessions', `${id}.json`);
+  const validId = (id) => /^[a-z0-9_]{1,40}$/.test(String(id));
+  function load(id) {
+    if (!validId(id)) return null;
+    if (cache.has(id)) return cache.get(id);
+    const s = read(sessFile(id), null);
+    if (s) cache.set(id, s);
+    return s;
+  }
+  function save(s) { s.updatedAt = new Date().toISOString(); cache.set(s.id, s); write(sessFile(s.id), s); return s; }
+  function create({ title, mission = '', createdBy = 'user', id }) {
+    const now = new Date().toISOString();
+    return save({ id: id || newId('s'), title: String(title || '새 세션').trim().slice(0, 80) || '새 세션',
+      mission: String(mission || '').trim().slice(0, 4000), createdBy, createdAt: now, updatedAt: now, messages: [], pending: null });
+  }
+  function ensureMain() { return load(MAIN) || create({ id: MAIN, title: '메인', createdBy: 'system' }); }
+  function list() {
+    ensureMain();
+    const out = [];
+    for (const f of fs.readdirSync(sessDir)) {
+      if (!f.endsWith('.json')) continue;
+      const s = load(f.slice(0, -5)); if (!s) continue;
+      const last = [...s.messages].reverse().find((m) => m.role !== 'notice');
+      out.push({ id: s.id, title: s.title, mission: s.mission, createdBy: s.createdBy, createdAt: s.createdAt, updatedAt: s.updatedAt,
+        main: s.id === MAIN, count: s.messages.filter((m) => m.role === 'user' && typeof m.content === 'string').length,
+        lastAt: last ? last.at : s.createdAt, waiting: !!s.pending });
+    }
+    return out.sort((a, b) => (b.main - a.main) || String(b.lastAt).localeCompare(String(a.lastAt)));
+  }
+  function remove(id) {
+    if (id === MAIN || !load(id)) return false;
+    cache.delete(id); fs.rmSync(file(sessFile(id)), { force: true }); return true;
+  }
+
+  return { dir, MAIN, newId, settings, saveSettings, secrets, saveSecrets, owner, saveOwner,
+    memory, addMemory, removeMemory, load, save, create, ensureMain, list, remove };
+}
+
+module.exports = { createStore, MAIN };

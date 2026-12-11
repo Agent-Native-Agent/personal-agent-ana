@@ -1327,7 +1327,9 @@ html.kb-open .chat-dock .composer { margin-bottom: 2px; }
 
   <!-- Work: 이 ANA가 하는 일의 화면. 처음엔 비어 있다 — PRD에 적은 대로 에이전트가 만든다(도메인 ANA는 여기에 자기 화면을 둔다) -->
   <section class="view" id="workView" role="tabpanel"><div class="wrap">
-    <div id="workArea"></div>
+    <!-- 개인 에이전트: 세션 목록 + 채팅. 화면은 personal/ui/ 에 있다(이 파일에는 자리만 둔다) -->
+    <div id="workArea"><div id="personalRoot"></div></div>
+    <link rel="stylesheet" href="/personal/ui/personal.css"><script defer src="/personal/ui/personal.js"></script>
     <div class="card work-empty" id="workEmpty">
       <!-- PRD가 없을 때: Work는 PRD에서 나오므로 PRD로 보낸다(같은 시작 버튼을 두 곳에 두지 않는다) -->
       <div data-wstate="noprd">

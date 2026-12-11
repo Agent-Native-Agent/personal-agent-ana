@@ -1,0 +1,273 @@
+/* 개인 에이전트 화면 — Work 탭(#personalRoot)에 올라간다. 왼쪽: 세션 목록, 오른쪽: 채팅.
+   대시보드의 색·글꼴 변수와 mdHtml(마크다운)을 그대로 쓴다. 이 파일은 dashboard.html 을 고치지 않는다. */
+(() => {
+  'use strict';
+  const root = document.getElementById('personalRoot');
+  if (!root) return;
+  const API = '/api/personal';
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const md = (s) => (typeof mdHtml === 'function' ? mdHtml(s) : esc(s).replace(/\n/g, '<br>'));
+  const say = (m) => (typeof toast === 'function' ? toast(m) : console.log(m));
+  const time = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+
+  let state = null;                 // /state 응답
+  let cur = localStorage.getItem('pa-session') || 'main';
+  let sess = null;                  // 지금 열린 세션(view)
+  let stream = { mid: '', text: '' };   // 쓰는 중인 답변
+  let mood = 'neutral', moodTimer = 0, sending = false;
+
+  async function call(method, path, body) {
+    const r = await fetch(API + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `요청 실패 (${r.status})`);
+    return j;
+  }
+
+  root.className = 'pa';
+  root.innerHTML = `
+    <aside class="pa-side" aria-label="세션">
+      <div class="pa-side-head"><b>세션</b><button class="pa-icon" data-act="new" title="새 세션" aria-label="새 세션">＋</button></div>
+      <div class="pa-list" role="list"></div>
+      <div class="pa-side-foot">
+        <button class="pa-link" data-act="connectors"><span class="pa-dot"></span><span data-el="connCount">연결</span></button>
+        <button class="pa-link" data-act="settings">설정</button>
+      </div>
+    </aside>
+    <div class="pa-scrim" data-act="closeSide"></div>
+    <section class="pa-main">
+      <header class="pa-head">
+        <button class="pa-icon pa-burger" data-act="openSide" aria-label="세션 목록">☰</button>
+        <div class="pa-title"><b data-el="title"></b><span data-el="mission"></span></div>
+        <button class="pa-icon" data-act="edit" title="세션 이름·미션" aria-label="세션 이름·미션">✎</button>
+      </header>
+      <div class="pa-msgs" data-el="msgs" aria-live="polite"></div>
+      <div class="pa-approval" data-el="approval" hidden></div>
+      <form class="pa-composer" data-el="form">
+        <textarea data-el="input" rows="1" placeholder="메시지를 입력하세요" aria-label="메시지"></textarea>
+        <button type="submit" class="pa-send" data-el="send">보내기</button>
+      </form>
+    </section>
+    <dialog class="pa-dialog" data-el="dialog"></dialog>`;
+  const el = (name) => root.querySelector(`[data-el="${name}"]`);
+  const list = root.querySelector('.pa-list'), msgs = el('msgs'), input = el('input'), dialog = el('dialog');
+
+  /* ---------- 타이리 ---------- */
+  const tyri = (size, cls = '') => (state && state.tyri
+    ? `<span class="pa-tyri ${cls}" style="--s:${size}px" title="타이리 (Tyri)"><img alt="타이리 (Tyri)" data-tyri src="/personal/tyri/${mood}.png"></span>`
+    : `<span class="pa-tyri pa-tyri-dot ${cls}" style="--s:${Math.round(size / 3)}px"></span>`);
+  function setMood(m, backAfter) {
+    clearTimeout(moodTimer); mood = m;
+    root.querySelectorAll('img[data-tyri]').forEach((i) => { i.src = `/personal/tyri/${m}.png`; });
+    if (backAfter) moodTimer = setTimeout(() => setMood(restMood()), backAfter);
+  }
+  const restMood = () => (sess && sess.pending ? 'surprised' : sess && sess.busy ? 'thinking' : 'neutral');
+  let sleepy = 0;
+  const wake = () => { clearTimeout(sleepy); if (mood === 'sleepy') setMood(restMood()); sleepy = setTimeout(() => { if (mood === 'neutral') setMood('sleepy'); }, 90000); };
+  if (state === null) ['neutral', 'thinking', 'happy', 'surprised'].forEach((m) => { new Image().src = `/personal/tyri/${m}.png`; });
+
+  /* ---------- 그리기 ---------- */
+  function renderSide() {
+    list.innerHTML = state.sessions.map((s) => `
+      <button role="listitem" class="pa-sess${s.id === cur ? ' on' : ''}" data-id="${esc(s.id)}">
+        <span class="pa-sess-t">${s.main ? '<span class="pa-badge">메인</span>' : ''}${esc(s.title)}</span>
+        <span class="pa-sess-s">${s.busy ? '<i class="pa-spin"></i>답하는 중' : s.waiting ? '승인 대기' : s.createdBy === 'agent' ? '에이전트가 만든 세션' : esc(s.mission || (s.main ? '평소 대화' : ''))}</span>
+      </button>`).join('');
+    const on = state.connectors.filter((c) => c.enabled).length;
+    el('connCount').textContent = `연결 ${on}`;
+  }
+  function renderHead() {
+    el('title').textContent = sess ? sess.title : '';
+    el('mission').textContent = sess ? (sess.mission || (sess.main ? '평소 대화 — 무엇이든 물어보세요' : '')) : '';
+  }
+  function itemHtml(it, isLastAgent) {
+    if (it.t === 'user') return `<div class="pa-row me"><div class="pa-bubble me${it.from === 'agent' ? ' kick' : ''}">${it.from === 'agent' ? '<span class="pa-kick">메인 에이전트가 맡긴 일</span>' : ''}${esc(it.text).replace(/\n/g, '<br>')}</div></div>`;
+    if (it.t === 'agent') return `<div class="pa-row">${isLastAgent ? tyri(64, 'pa-tyri-msg') : '<span class="pa-gap"></span>'}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)} · ${time(it.at)}</div><div class="md">${md(it.text)}</div></div></div>`;
+    if (it.t === 'tool') return `<div class="pa-row"><span class="pa-gap"></span><div class="pa-tool ${it.status}">${it.status === 'running' ? '<i class="pa-spin"></i>' : it.status === 'error' ? '✕' : '✓'} ${esc(it.label)}${it.detail ? ` — ${esc(it.detail)}` : ''}</div></div>`;
+    return `<div class="pa-notice ${esc(it.kind)}">${esc(it.text)}</div>`;
+  }
+  function renderMsgs(stick) {
+    if (!state.model.ready) { msgs.innerHTML = setupHtml(); bindSetup(); return; }
+    const items = sess ? sess.items : [];
+    const near = stick || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120;
+    if (!items.length && !stream.text) {
+      msgs.innerHTML = `<div class="pa-hero">${tyri(132)}<h2>${esc(state.settings.agentName)}</h2>
+        <p>${sess && !sess.main && sess.mission ? esc(sess.mission) : '안녕하세요. 할 일이나 메모를 맡기거나, 읽을 주소를 주거나, 그냥 물어보세요.'}</p>
+        <div class="pa-chips">${['오늘 할 일 정리해 줘', '이 주소 읽고 요약해 줘: ', '내가 뭘 맡길 수 있어?'].map((t) => `<button class="pa-chip" data-fill="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+      return;
+    }
+    let lastAgent = -1; items.forEach((it, i) => { if (it.t === 'agent') lastAgent = i; });
+    const streaming = stream.text ? `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)}</div><div class="md">${md(stream.text)}</div></div></div>` : '';
+    const waiting = sess && sess.busy && !stream.text && !sess.pending ? `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble pa-typing"><i></i><i></i><i></i></div></div>` : '';
+    msgs.innerHTML = items.map((it, i) => itemHtml(it, i === lastAgent && !streaming && !waiting)).join('') + streaming + waiting;
+    if (near) msgs.scrollTop = msgs.scrollHeight;
+  }
+  function renderApproval() {
+    const box = el('approval'), p = sess && sess.pending;
+    box.hidden = !p;
+    if (p) box.innerHTML = `<div class="pa-appr-t">승인 필요 · ${esc(p.connector)}</div><pre>${esc(p.preview)}</pre>
+      <div class="pa-appr-b"><button class="pa-btn" data-appr="0">취소</button><button class="pa-btn pri" data-appr="1">승인</button></div>`;
+  }
+  function renderComposer() {
+    const busy = !!(sess && sess.busy), ready = state.model.ready;
+    input.disabled = !ready; el('send').disabled = !ready;
+    el('send').textContent = busy ? '중단' : '보내기';
+    el('send').classList.toggle('stop', busy);
+  }
+  function renderAll(stick) { renderSide(); renderHead(); renderMsgs(stick); renderApproval(); renderComposer(); if (!moodTimer) setMood(restMood()); }
+
+  /* ---------- 처음 설정(모델 키) ---------- */
+  const setupHtml = () => `<div class="pa-hero">${tyri(132)}<h2>먼저 모델을 연결해 주세요</h2>
+    <p>개인 에이전트는 Claude API 로 답합니다. 키는 이 머신의 데이터 폴더에만 저장되고, 다시 화면에 나오지 않습니다.</p>
+    <form class="pa-setup" data-el="setup">
+      <input type="password" autocomplete="off" spellcheck="false" placeholder="Claude API 키 (sk-ant-…)" aria-label="Claude API 키">
+      <button class="pa-btn pri" type="submit">연결</button>
+    </form>
+    <button class="pa-link" data-act="machine">이 머신에 이미 있는 자격 쓰기 (ant auth login · ANTHROPIC_API_KEY)</button>
+    <p class="pa-err" data-el="setupErr" hidden></p></div>`;
+  function bindSetup() {
+    const form = el('setup'); if (!form) return;
+    form.onsubmit = (e) => { e.preventDefault(); connect({ mode: 'key', apiKey: form.querySelector('input').value }); };
+  }
+  async function connect(body) {
+    const err = el('setupErr'); if (err) err.hidden = true;
+    try { await call('POST', '/setup', body); await loadState(); setMood('happy', 2500); input.focus(); }
+    catch (e) { if (err) { err.textContent = e.message; err.hidden = false; } else say(e.message); setMood('sad', 2500); }
+  }
+
+  /* ---------- 불러오기 ---------- */
+  async function loadState() {
+    state = await call('GET', '/state');
+    if (!state.sessions.some((s) => s.id === cur)) cur = 'main';
+    await loadSession(true);
+  }
+  async function loadSession(stick) {
+    try { sess = (await call('GET', `/sessions/${cur}`)).session; }
+    catch { cur = 'main'; sess = (await call('GET', '/sessions/main')).session; }
+    localStorage.setItem('pa-session', cur);
+    renderAll(stick);
+  }
+  let reloadT = 0;
+  const reloadSoon = () => { clearTimeout(reloadT); reloadT = setTimeout(() => loadSession(false), 60); };
+  async function refreshSessions() { state.sessions = (await call('GET', '/sessions')).sessions; renderSide(); }
+
+  function listen() {
+    const es = new EventSource(API + '/stream');
+    es.onmessage = (m) => {
+      let ev; try { ev = JSON.parse(m.data); } catch { return; }
+      if (ev.type === 'delta' && ev.id === cur) { if (stream.mid !== ev.mid) stream = { mid: ev.mid, text: '' }; stream.text += ev.text; renderMsgs(false); }
+      else if (ev.type === 'delta-end' && ev.id === cur) { stream = { mid: '', text: '' }; }
+      else if (ev.type === 'session' && ev.id === cur) {
+        const wasBusy = sess && sess.busy;
+        reloadSoon();
+        if (wasBusy) setTimeout(() => { if (sess && !sess.busy && !sess.pending) { const last = sess.items[sess.items.length - 1]; setMood(last && last.t === 'notice' && last.kind === 'error' ? 'sad' : 'happy', 2500); } }, 250);
+      }
+      else if (ev.type === 'sessions') refreshSessions().catch(() => {});
+      else if (ev.type === 'connectors' || ev.type === 'memory') call('GET', '/state').then((s) => { state = s; renderSide(); }).catch(() => {});
+    };
+    es.onopen = () => { if (state) loadState().catch(() => {}); };   // 다시 붙으면 놓친 것을 따라잡는다
+  }
+
+  /* ---------- 보내기 ---------- */
+  async function send() {
+    if (sess && sess.busy) { call('POST', `/sessions/${cur}/stop`, {}).catch((e) => say(e.message)); return; }
+    const text = input.value.trim();
+    if (!text || sending) return;
+    sending = true;
+    try {
+      await call('POST', `/sessions/${cur}/messages`, { text });
+      input.value = ''; grow(); setMood('thinking');
+    } catch (e) { say(e.message); }
+    sending = false;
+  }
+  const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 180) + 'px'; };
+  el('form').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  input.addEventListener('input', () => { grow(); wake(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } });
+
+  /* ---------- 대화 상자 ---------- */
+  function open(html, onSubmit) {
+    dialog.innerHTML = `<form method="dialog" class="pa-dlg">${html}</form>`;
+    dialog.querySelector('form').onsubmit = (e) => { if (e.submitter && e.submitter.value === 'ok' && onSubmit) { e.preventDefault(); onSubmit(new FormData(e.target)).then((keep) => { if (!keep) dialog.close(); }).catch((x) => say(x.message)); } };
+    dialog.showModal();
+  }
+  const field = (label, name, value, multi) => `<label class="pa-field"><span>${label}</span>${multi ? `<textarea name="${name}" rows="${multi}">${esc(value)}</textarea>` : `<input name="${name}" value="${esc(value)}">`}</label>`;
+  const buttons = (ok = '저장', extra = '') => `<div class="pa-dlg-b">${extra}<span style="flex:1"></span><button class="pa-btn" value="cancel">닫기</button>${ok ? `<button class="pa-btn pri" value="ok">${ok}</button>` : ''}</div>`;
+
+  function newSession() {
+    open(`<h3>새 세션</h3><p class="pa-sub">주제나 미션이 다른 대화를 따로 엽니다. 기억·도구·권한은 모든 세션이 함께 씁니다.</p>
+      ${field('이름', 'title', '')}${field('미션 (선택)', 'mission', '', 3)}${buttons('만들기')}`, async (f) => {
+      const r = await call('POST', '/sessions', { title: f.get('title'), mission: f.get('mission') });
+      cur = r.session.id; await loadState(); closeSide(); input.focus();
+    });
+  }
+  function editSession() {
+    if (!sess) return;
+    open(`<h3>세션</h3>${field('이름', 'title', sess.title)}${field('미션', 'mission', sess.mission || '', 3)}
+      ${buttons('저장', sess.main ? '' : '<button class="pa-btn danger" value="delete">세션 지우기</button>')}`, async (f) => {
+      await call('POST', `/sessions/${cur}`, { title: f.get('title'), mission: f.get('mission') }); await loadSession(false);
+    });
+    const del = dialog.querySelector('[value="delete"]');
+    if (del) del.onclick = async (e) => { e.preventDefault(); if (!confirm(`"${sess.title}" 세션과 그 대화를 지울까요?`)) return; await call('DELETE', `/sessions/${cur}`, {}); cur = 'main'; dialog.close(); await loadState(); };
+  }
+  function connectorsDialog() {
+    open(`<h3>연결</h3><p class="pa-sub">에이전트가 쓰는 도구입니다. 모든 세션이 같은 연결과 권한을 씁니다.</p>
+      <div class="pa-conns">${state.connectors.map((c) => `<div class="pa-conn"><div><b>${esc(c.name)}</b><span>${esc(c.description)}</span>
+        <small>${c.tools.map((t) => `${esc(t.name)}${t.access === 'write' ? ' ✎' : ''}`).join(' · ')}</small></div>
+        <div class="pa-conn-sw"><label><input type="checkbox" data-conn="${esc(c.id)}" data-k="enabled"${c.enabled ? ' checked' : ''}> 켜기</label>
+        ${c.tools.some((t) => t.access === 'write') ? `<label title="끄면 바꾸는 일(✎)마다 승인을 묻습니다"><input type="checkbox" data-conn="${esc(c.id)}" data-k="autoApprove"${c.autoApprove ? ' checked' : ''}> 묻지 않고 실행</label>` : ''}</div></div>`).join('')}</div>
+      <p class="pa-sub">필요한 연결이 없나요? 오른쪽 아래 채팅 버튼으로 ANA 를 열어 "○○ 연결을 추가해 줘"라고 하면 만들어 붙일 수 있습니다.</p>${buttons('')}`);
+    dialog.querySelectorAll('[data-conn]').forEach((cb) => { cb.onchange = async () => {
+      try { state.connectors = (await call('POST', `/connectors/${cb.dataset.conn}`, { [cb.dataset.k]: cb.checked })).connectors; renderSide(); } catch (e) { say(e.message); cb.checked = !cb.checked; }
+    }; });
+  }
+  function settingsDialog() {
+    const s = state.settings, m = state.model;
+    const known = state.models.some((x) => x.id === s.model);
+    open(`<h3>설정</h3>
+      ${field('에이전트 이름', 'agentName', s.agentName)}
+      ${field('나에 대해 (에이전트가 참고합니다)', 'about', s.about, 3)}
+      <label class="pa-field"><span>모델</span><select name="model">${state.models.map((x) => `<option value="${x.id}"${x.id === s.model ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}${known ? '' : `<option selected>${esc(s.model)}</option>`}</select></label>
+      <label class="pa-field"><span>생각의 깊이</span><select name="effort">${state.efforts.map((x) => `<option${x === s.effort ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+      <div class="pa-field"><span>모델 연결</span><div class="pa-keyrow">${m.mode === 'key' ? `API 키 ${esc(m.hint)}` : m.mode === 'machine' ? '이 머신의 자격' : m.mode === 'mock' ? '연습 모드' : '연결 안 됨'}
+        ${m.mode === 'key' || m.mode === 'machine' ? '<button class="pa-btn" value="unlink">연결 끊기</button>' : ''}</div></div>
+      <div class="pa-field"><span>기억 (모든 세션 공유)</span><div class="pa-mem">${state.memory.length ? state.memory.map((x) => `<div><span>${esc(x.text)}</span><button class="pa-icon" data-mem="${esc(x.id)}" aria-label="지우기">✕</button></div>`).join('') : '<em>아직 기억한 것이 없습니다.</em>'}</div></div>
+      <p class="pa-sub">캐릭터: 타이리 (Tyri) — Tyri Pixel Avatar by Taeyoung Kim (tykimos), 개인·비상업 용도 라이선스.</p>${buttons('저장')}`, async (f) => {
+      await call('POST', '/settings', { agentName: f.get('agentName'), about: f.get('about'), model: f.get('model'), effort: f.get('effort') });
+      await loadState();
+    });
+    const un = dialog.querySelector('[value="unlink"]');
+    if (un) un.onclick = async (e) => { e.preventDefault(); if (!confirm('저장된 모델 연결을 지울까요?')) return; await call('DELETE', '/setup', {}); dialog.close(); await loadState(); };
+    dialog.querySelectorAll('[data-mem]').forEach((b) => { b.onclick = async (e) => { e.preventDefault(); state.memory = (await call('DELETE', `/memory/${b.dataset.mem}`, {})).memory; b.parentElement.remove(); }; });
+  }
+
+  /* ---------- 누르기 ---------- */
+  const closeSide = () => root.classList.remove('side-open');
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-act],[data-id],[data-fill],[data-appr],.pa-tyri');
+    if (!t || dialog.contains(t)) return;
+    wake();
+    if (t.dataset.id) { cur = t.dataset.id; stream = { mid: '', text: '' }; closeSide(); loadSession(true).then(renderSide); return; }
+    if (t.dataset.fill !== undefined) { input.value = t.dataset.fill; input.focus(); grow(); return; }
+    if (t.dataset.appr !== undefined) { call('POST', `/sessions/${cur}/approve`, { toolUseId: sess.pending.toolUseId, ok: t.dataset.appr === '1' }).catch((x) => say(x.message)); return; }
+    if (t.classList.contains('pa-tyri')) { setMood(mood === 'wink_right' ? 'love' : 'wink_right', 1600); return; }
+    const act = t.dataset.act;
+    if (act === 'new') newSession();
+    else if (act === 'edit') editSession();
+    else if (act === 'connectors') connectorsDialog();
+    else if (act === 'settings') settingsDialog();
+    else if (act === 'openSide') root.classList.add('side-open');
+    else if (act === 'closeSide') closeSide();
+    else if (act === 'machine') connect({ mode: 'machine' });
+  });
+
+  // ANA 코딩 채팅은 버튼(오른쪽 아래) 뒤에 둔다: 코딩 에이전트가 없을 때 대시보드가 안내를 띄우며 스스로 여는 것을,
+  // 사람이 직접 연 것이 아니라면 처음 한 번 닫아 둔다.
+  let touched = false;
+  addEventListener('pointerdown', () => { touched = true; }, { once: true, capture: true });
+  setTimeout(() => { if (!touched && !/[?&]chat=/.test(location.search) && document.body.classList.contains('chatting') && typeof closeChat === 'function') closeChat(); }, 1800);
+
+  loadState().then(() => { listen(); wake(); }).catch((e) => {
+    msgs.innerHTML = `<div class="pa-hero"><h2>개인 에이전트를 열 수 없습니다</h2><p>${esc(e.message)}</p></div>`;
+    input.disabled = true; el('send').disabled = true;
+  });
+})();

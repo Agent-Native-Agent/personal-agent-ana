@@ -91,8 +91,15 @@ if (env.ANA_TEST) {
   };
 } else {
   const api = createDashboardApi(core, apiOpts);
+  // 개인 에이전트(personal/) — Work 탭의 채팅. ANA 코딩 채팅(tmux)과 따로 돈다. 자기 길(/api/personal, /personal)만 먼저 받는다.
+  const personal = require('./personal').createPersonalApi({
+    core, root: ROOT, dataDir: DATA_DIR, identify: api.identify, bind: BIND,
+    identityHeader: env.ANA_IDENTITY_HEADER || '', ownerEnv: env.PERSONAL_OWNER || '',
+    enabled: env.PERSONAL_ENABLED !== '0', providerMode: env.PERSONAL_PROVIDER || '',
+  });
   const app = core.createChannelServer({
-    ...opts, extraApi: api.extraApi, snapshotExtra: api.snapshotExtra,
+    ...opts, snapshotExtra: api.snapshotExtra,
+    extraApi: async (req, res, url, ctx) => (await personal.handle(req, res, url)) || api.extraApi(req, res, url, ctx),
     identify: api.identify, onChat: api.onChat, userKey: api.userKey,
     TARGETS_FILE: env.TARGETS_FILE || path.join(DATA_DIR, 'targets.json'),  // 사람별 최근 코딩 에이전트 세션
   });

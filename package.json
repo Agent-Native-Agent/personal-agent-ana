@@ -1,15 +1,16 @@
 {
-  "name": "ana-base",
+  "name": "personal-agent-ana",
   "private": true,
-  "description": "ANA base — chat with your coding agent; PRD, Work, Knowledge (everything in one NodeRel graph), Requests, Evolve, Update",
+  "description": "personal-agent-ana — a personal agent you chat with (Work tab), on ANA: the coding-agent chat that grows the app is one button away",
   "engines": {
     "node": ">=24.13.1"
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test lite.test.cjs onboarding.test.cjs codex-settings.test.cjs permission-mode.test.cjs && node test.cjs"
+    "test": "node --test personal/personal.test.cjs lite.test.cjs onboarding.test.cjs codex-settings.test.cjs permission-mode.test.cjs && node test.cjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@tykimos/noderel": "github:tykimos/NodeRel#2a1e84987449c0dde5fb7506bacf08cb4fa63372",
     "modern-screenshot": "^4.7.0"
   }
