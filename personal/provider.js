@@ -83,7 +83,7 @@ function mockProvider({ script } = {}) {
         const add = (tools || []).find((t) => t.name === 'notes__add');
         content = add && /할\s*일|todo/i.test(text)
           ? [{ type: 'tool_use', id: `toolu_mock_${Date.now()}`, name: 'notes__add', input: { kind: 'todo', text: text.slice(0, 120) } }]
-          : [{ type: 'text', text: `연습 모드입니다 — 모델 키를 넣으면 실제로 답합니다.\n\n받은 말: ${text.slice(0, 200)}` }];
+          : [{ type: 'text', text: `<<r:${/[?？]/.test(text) ? '🤔:thinking' : /고마|감사|좋아|최고/.test(text) ? '🥰:love' : '👋:happy'}>>연습 모드입니다 — 모델 키를 넣으면 실제로 답합니다.\n\n받은 말: ${text.slice(0, 200)}` }];
       }
       for (const b of content) {
         if (b.type !== 'text') continue;

@@ -72,9 +72,13 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     for (const c of connectors.list()) for (const t of c.tools) map[`${c.id}__${t.name}`] = `${c.name} · ${t.name}`;
     return map;
   };
+  // 답 첫머리의 숨은 반응 표시 <<r:이모지:표정>> — 글에서는 빼고, 내 말에 붙는 반응과 타이리 표정으로 바꾼다.
+  // (모델이 가끔 맨 앞에 붙이는 <thinking_mode>…</thinking_mode> 조각도 함께 걷어 낸다)
+  const REACT = /^\s*(?:<thinking_mode>[a-z]*<\/thinking_mode>\s*)?(?:<<r:([^:<>\s]{1,12}):([a-z_]{1,12})>>\s*)?/;
+  const USER_REACTIONS = ['👍', '❤️', '😂', '🤔', '👏', '😮'];
   function view(s) {
     const labels = toolLabels(), items = [], tools = new Map();
-    for (const m of s.messages) {
+    for (const [mi, m] of s.messages.entries()) {
       if (m.role === 'notice') items.push({ t: 'notice', text: m.text, kind: m.kind || 'info', at: m.at });
       else if (m.role === 'user' && typeof m.content === 'string') items.push({ t: 'user', text: m.content, at: m.at, from: m.from || 'user' });
       else if (m.role === 'user' && m.content.some((b) => b.type === 'tool_result')) {
@@ -87,12 +91,20 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         let cur = null;
         const looked = [];     // 검색 결과로 받은 주소(인용 표시가 없는 답에서 '찾아본 곳'으로 보여 준다)
         const flush = () => {
+          if (cur) {
+            const r = REACT.exec(cur.text);
+            if (r) cur.text = cur.text.slice(r[0].length);
+            if (r && r[1]) {
+              cur.mood = r[2];
+              for (let k = items.length - 1; k >= 0; k--) if (items[k].t === 'user') { if (!items[k].react) items[k].react = r[1]; break; }
+            }
+          }
           if (cur && cur.text.trim()) { if (!cur.sources.length && looked.length) { cur.sources = looked.slice(0, 5); cur.looked = true; } items.push(cur); }
           cur = null;
         };
         for (const b of m.content || []) {
           if (b.type === 'text') {
-            cur = cur || { t: 'agent', text: '', at: m.at, sources: [] };
+            cur = cur || { t: 'agent', text: '', at: m.at, sources: [], mi, ...(m.userReact ? { myReact: m.userReact } : {}) };
             cur.text += b.text;
             for (const c of b.citations || []) if (c.url && !cur.sources.some((x) => x.url === c.url) && cur.sources.length < 12) cur.sources.push({ url: c.url, title: String(c.title || c.url).slice(0, 120) });
           } else if (b.type === 'tool_use') {
@@ -297,6 +309,15 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         const atts = Array.isArray(body.attachments) ? body.attachments.slice(0, 4).map(String).filter((x) => store.attachment(x)) : [];
         const r = await engine.send(s.id, text, { attachments: atts });
         return r.ok ? json(202, { ok: true }) : json(r.code, { error: r.error === 'busy' ? '아직 앞의 답변을 쓰는 중입니다.' : r.error });
+      }
+      // 답변에 내가 붙이는 반응(이모지 하나). 같은 것을 다시 누르면 뗀다.
+      if (c === 'react' && method === 'POST') {
+        const m = s.messages[Number(body.mi)];
+        if (!m || m.role !== 'assistant') return json(404, { error: 'not found' });
+        if (body.emoji && !USER_REACTIONS.includes(body.emoji)) return json(400, { error: 'unknown reaction' });
+        if (!body.emoji || m.userReact === body.emoji) delete m.userReact; else m.userReact = body.emoji;
+        store.save(s); emit({ type: 'session', id: s.id });
+        return json(200, { ok: true, react: m.userReact || '' });
       }
       if (c === 'stop' && method === 'POST') return json(200, { ok: engine.stop(s.id) });
       if (c === 'approve' && method === 'POST') return json(200, { ok: engine.approve(s.id, String(body.toolUseId || ''), body.ok === true) });

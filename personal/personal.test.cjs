@@ -280,3 +280,21 @@ test('monthly budget stops the agent before it calls the model', async () => {
   assert.equal((await request(t.api, 'GET', '/api/personal/usage')).json.month.budgetUsd, 5);
   t.close();
 });
+
+test('reaction tag becomes a reaction on my message and a face; my reactions to answers are saved', async () => {
+  const t = make({ script: [text('<thinking_mode>off</thinking_mode><<r:🎉:happy>>Congrats!'), [{ type: 'text', text: '<<r:🤔:thinking>>' }, ...use('notes__list', {})], text('Here they are.')] });
+  await (await t.api.engine.send('main', 'I passed')).done;
+  let items = (await request(t.api, 'GET', '/api/personal/sessions/main')).json.session.items;
+  assert.deepEqual([items[0].react, items[1].text, items[1].mood], ['🎉', 'Congrats!', 'happy']);
+  await (await t.api.engine.send('main', 'my notes?')).done;
+  items = (await request(t.api, 'GET', '/api/personal/sessions/main')).json.session.items;
+  assert.equal(items[2].react, '🤔');
+  assert.ok(!items.some((i) => i.t === 'agent' && (i.text.includes('<<r') || !i.text.trim())));        // 표시만 있는 조각은 말풍선이 되지 않는다
+  const mi = items[1].mi, r = (p) => request(t.api, 'POST', '/api/personal/sessions/main/react', { body: p });
+  assert.equal((await r({ mi, emoji: '❤️' })).json.react, '❤️');
+  assert.equal((await request(t.api, 'GET', '/api/personal/sessions/main')).json.session.items[1].myReact, '❤️');
+  assert.equal((await r({ mi, emoji: '<img>' })).code, 400);
+  assert.equal((await r({ mi: 0, emoji: '👍' })).code, 404);                                             // 내 말에는 붙일 수 없다
+  assert.equal((await r({ mi, emoji: '❤️' })).json.react, '');                                           // 다시 누르면 뗀다
+  t.close();
+});

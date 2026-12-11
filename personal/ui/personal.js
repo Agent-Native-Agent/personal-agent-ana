@@ -16,7 +16,7 @@
   let cur = localStorage.getItem('pa-session') || 'main';
   let sess = null;                  // 지금 열린 세션(view)
   let stream = { mid: '', text: '' };   // 쓰는 중인 답변
-  let mood = 'neutral', moodTimer = 0, sending = false;
+  let mood = 'neutral', moodTimer = 0, sending = false, liveReact = '';
 
   async function call(method, path, body) {
     const r = await fetch(API + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -44,13 +44,18 @@
         <button class="pa-icon" data-act="edit" title="세션 이름·미션" aria-label="세션 이름·미션">✎</button>
       </header>
       <div class="pa-msgs" data-el="msgs" aria-live="polite"></div>
+      <button class="pa-down" data-el="down" data-act="down" hidden aria-label="맨 아래로">↓ <span data-el="downN"></span></button>
       <div class="pa-approval" data-el="approval" hidden></div>
       <div class="pa-atts" data-el="atts" hidden></div>
       <form class="pa-composer" data-el="form">
         <button type="button" class="pa-icon pa-clip" data-act="attach" title="파일 붙이기 (이미지 · PDF · 텍스트)" aria-label="파일 붙이기">＋</button>
         <input type="file" data-el="file" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.md,.csv,.json,.yaml,.yml,.log">
-        <textarea data-el="input" rows="1" placeholder="메시지를 입력하세요" aria-label="메시지"></textarea>
-        <button type="submit" class="pa-send" data-el="send">보내기</button>
+        <div class="pa-inputbox">
+          <textarea data-el="input" rows="1" placeholder="메시지를 입력하세요" aria-label="메시지"></textarea>
+          <button type="button" class="pa-emo-btn" data-act="emoji" title="이모지" aria-label="이모지 넣기">😊</button>
+          <div class="pa-emo" data-el="emo" hidden>${['😊', '😂', '🥰', '👍', '🙏', '🎉', '🔥', '🤔', '😭', '😅', '👀', '💪', '✅', '❤️', '🙌', '😴'].map((e) => `<button type="button" data-emo="${e}">${e}</button>`).join('')}</div>
+        </div>
+        <button type="submit" class="pa-send" data-el="send" aria-label="보내기"><span data-el="sendT">보내기</span></button>
       </form>
     </section>
     <dialog class="pa-dialog" data-el="dialog"></dialog>`;
@@ -58,18 +63,37 @@
   const list = root.querySelector('.pa-list'), msgs = el('msgs'), input = el('input'), dialog = el('dialog');
 
   /* ---------- 타이리 ---------- */
+  // 그림 주소는 그릴 때 넣지 않고(setMood 가 맞춘다) — 표정이 바뀌어도 말풍선을 다시 만들지 않게.
   const tyri = (size, cls = '') => (state && state.tyri
-    ? `<span class="pa-tyri ${cls}" style="--s:${size}px" title="타이리 (Tyri)"><img alt="타이리 (Tyri)" data-tyri src="/personal/tyri/${mood}.png"></span>`
+    ? `<span class="pa-tyri ${cls}" style="--s:${size}px" title="타이리 (Tyri)"><img alt="타이리 (Tyri)" data-tyri src="/personal/tyri/neutral.png"><span class="pa-fx" aria-hidden="true"></span></span>`
     : `<span class="pa-tyri pa-tyri-dot ${cls}" style="--s:${Math.round(size / 3)}px"></span>`);
+  const MOODS = ['neutral', 'thinking', 'happy', 'surprised', 'sad', 'sleepy', 'wink_right', 'love'];
+  const paintMood = () => root.querySelectorAll('.pa-tyri').forEach((t) => {
+    const img = t.querySelector('img[data-tyri]'); if (img && !img.src.endsWith(`/${mood}.png`)) img.src = `/personal/tyri/${mood}.png`;
+    if (t.dataset.mood !== mood) { t.dataset.mood = mood; }
+    t.classList.toggle('talking', !!stream.text);
+  });
   function setMood(m, backAfter) {
-    clearTimeout(moodTimer); mood = m;
-    root.querySelectorAll('img[data-tyri]').forEach((i) => { i.src = `/personal/tyri/${m}.png`; });
-    if (backAfter) moodTimer = setTimeout(() => setMood(restMood()), backAfter);
+    clearTimeout(moodTimer); moodTimer = 0; mood = MOODS.includes(m) ? m : 'neutral';
+    paintMood();
+    if (backAfter) moodTimer = setTimeout(() => { moodTimer = 0; setMood(restMood()); }, backAfter);
   }
+  // 타이리 머리 위로 이모지가 튀어 오른다.
+  function fx(emojis, count = 5) {
+    const all = root.querySelectorAll('.pa-tyri .pa-fx'), box = all[all.length - 1]; if (!box) return;
+    const list = Array.isArray(emojis) ? emojis : [emojis];
+    for (let i = 0; i < count; i++) {
+      const b = document.createElement('b'); b.textContent = list[i % list.length];
+      b.style.setProperty('--x', `${Math.round((Math.random() - 0.5) * 90)}px`); b.style.setProperty('--r', `${Math.round((Math.random() - 0.5) * 50)}deg`);
+      b.style.animationDelay = `${i * 70}ms`; b.addEventListener('animationend', () => b.remove()); box.appendChild(b);
+    }
+  }
+  // 한 번 흔들기·뛰기 같은 짧은 몸짓
+  function gesture(name) { root.querySelectorAll('.pa-tyri').forEach((t) => { t.classList.remove(`g-${name}`); void t.offsetWidth; t.classList.add(`g-${name}`); setTimeout(() => t.classList.remove(`g-${name}`), 900); }); }
   const restMood = () => (sess && sess.pending ? 'surprised' : sess && sess.busy ? 'thinking' : 'neutral');
   let sleepy = 0;
   const wake = () => { clearTimeout(sleepy); if (mood === 'sleepy') setMood(restMood()); sleepy = setTimeout(() => { if (mood === 'neutral') setMood('sleepy'); }, 90000); };
-  if (state === null) ['neutral', 'thinking', 'happy', 'surprised'].forEach((m) => { new Image().src = `/personal/tyri/${m}.png`; });
+  if (state === null) MOODS.forEach((m) => { new Image().src = `/personal/tyri/${m}.png`; });
 
   /* ---------- 그리기 ---------- */
   function renderSide() {
@@ -92,27 +116,76 @@
   // 출처: 웹 검색으로 답했을 때 어디서 왔는지. http(s) 주소만 링크로 만든다.
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
   const sourcesHtml = (src, looked) => { const ok = (src || []).filter((x) => /^https?:\/\//i.test(x.url)); return ok.length ? `<div class="pa-sources"><span>${looked ? '찾아본 곳' : '출처'}</span>${ok.map((x, i) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.title)}">${i + 1}. ${esc(host(x.url))}</a>`).join('')}</div>` : ''; };
+  const REACT = /^\s*(?:<thinking_mode>[a-z]*<\/thinking_mode>\s*)?(?:<<r:([^:<>\s]{1,12}):([a-z_]{1,12})>>\s*)?/;
+  const MY_REACTIONS = ['👍', '❤️', '😂', '🤔', '👏', '😮'];
+  const reactHtml = (it) => (it.react ? `<span class="pa-react${it.seen ? ' seen' : ''}" title="${esc(state.settings.agentName)}의 반응">${esc(it.react)}</span>` : '');
   function itemHtml(it, isLastAgent) {
-    if (it.t === 'user') return `<div class="pa-row me"><div class="pa-bubble me${it.from === 'agent' ? ' kick' : ''}">${it.from === 'agent' ? '<span class="pa-kick">메인 에이전트가 맡긴 일</span>' : ''}${filesHtml(it.files)}${esc(it.text).replace(/\n/g, '<br>')}</div></div>`;
-    if (it.t === 'agent') return `<div class="pa-row">${isLastAgent ? tyri(64, 'pa-tyri-msg') : '<span class="pa-gap"></span>'}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)} · ${time(it.at)}</div><div class="md">${md(it.text)}</div>${sourcesHtml(it.sources, it.looked)}</div></div>`;
-    if (it.t === 'tool') return `<div class="pa-row"><span class="pa-gap"></span><div class="pa-tool ${it.status}">${it.status === 'running' ? '<i class="pa-spin"></i>' : it.status === 'error' ? '✕' : '✓'} ${esc(it.label)}${it.detail ? ` — ${esc(it.detail)}` : ''}</div></div>`;
+    if (it.t === 'user') return `<div class="pa-row me"><div class="pa-bubble me${it.from === 'agent' ? ' kick' : ''}">${it.from === 'agent' ? '<span class="pa-kick">메인 에이전트가 맡긴 일</span>' : ''}${filesHtml(it.files)}${esc(it.text).replace(/\n/g, '<br>')}${reactHtml(it)}</div></div>`;
+    if (it.t === 'agent') return `<div class="pa-row">${isLastAgent ? tyri(64, 'pa-tyri-msg') : '<span class="pa-gap"></span>'}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)} · ${time(it.at)}</div><div class="md">${md(it.text)}</div>${sourcesHtml(it.sources, it.looked)}
+      ${it.myReact ? `<button class="pa-react mine" data-react="${esc(it.myReact)}" data-mi="${it.mi}" title="내 반응 — 누르면 뗍니다">${esc(it.myReact)}</button>` : ''}
+      <div class="pa-acts" role="group" aria-label="반응">${MY_REACTIONS.map((e) => `<button data-react="${e}" data-mi="${it.mi}" aria-label="${e} 반응">${e}</button>`).join('')}<button data-copy="${it.mi}" title="복사" aria-label="복사">⧉</button></div></div></div>`;
+    if (it.t === 'tool') return `<div class="pa-row"><span class="pa-gap"></span><div class="pa-tool ${it.status}">${it.status === 'running' ? '<i class="pa-spin"></i>' : it.status === 'error' ? '✕' : '<b class="pa-ok">✓</b>'} ${esc(it.label)}${it.detail ? ` — ${esc(it.detail)}` : ''}</div></div>`;
     return `<div class="pa-notice ${esc(it.kind)}">${esc(it.text)}</div>`;
   }
+  const hello = () => { const h = new Date().getHours(); return h < 5 ? '늦은 밤이네요.' : h < 11 ? '좋은 아침이에요!' : h < 14 ? '점심은 드셨어요?' : h < 18 ? '좋은 오후예요!' : h < 22 ? '좋은 저녁이에요!' : '오늘도 수고 많으셨어요.'; };
+  let drawn = [], drawnFor = '', heroOn = false;   // 화면에 그려진 줄들: { key, html, node }
+  const atBottom = () => msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120;
+  const toBottom = (smooth) => msgs.scrollTo({ top: msgs.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  let missed = 0;
+  function downBtn() { const b = el('down'); if (atBottom()) missed = 0; b.hidden = atBottom(); el('downN').textContent = missed ? `새 메시지 ${missed}` : ''; b.classList.toggle('has', missed > 0); }
+  // 쓰는 중인 답에서 숨은 반응 표시를 떼어 낸다(다 오기 전의 앞부분도 보이지 않게).
+  function liveText() {
+    const t = stream.text, r = REACT.exec(t);
+    if (r[1] && !stream.reacted) { stream.reacted = true; onReact(r[1], r[2]); }
+    const rest = t.slice(r[0].length);
+    // 표시가 아직 다 오지 않았으면(꺾쇠로 시작하는 짧은 앞부분) 보이지 않게 기다린다
+    const T = '<thinking_mode>';
+    return !stream.reacted && rest.length < 70 && (rest.startsWith('<<') || rest.startsWith(T) || (rest && T.startsWith(rest))) ? '' : rest;
+  }
+  function onReact(emoji, m) {
+    const u = sess && [...sess.items].reverse().find((it) => it.t === 'user');
+    if (u) { u.react = emoji; u.seen = false; }
+    liveReact = emoji; setMood(m); fx(emoji, 4); gesture('nod');
+  }
   function renderMsgs(stick) {
-    if (!state.model.ready) { msgs.innerHTML = setupHtml(); bindSetup(); return; }
+    if (!state.model.ready) { msgs.innerHTML = setupHtml(); bindSetup(); drawn = []; heroOn = true; paintMood(); return; }
     const items = sess ? sess.items : [];
-    const near = stick || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120;
+    const near = stick || atBottom();
+    const live = stream.text ? liveText() : '';
     if (!items.length && !stream.text) {
-      msgs.innerHTML = `<div class="pa-hero">${tyri(132)}<h2>${esc(state.settings.agentName)}</h2>
-        <p>${sess && !sess.main && sess.mission ? esc(sess.mission) : '안녕하세요. 할 일이나 메모를 맡기거나, 읽을 주소를 주거나, 그냥 물어보세요.'}</p>
-        <div class="pa-chips">${['오늘 할 일 정리해 줘', '이 주소 읽고 요약해 줘: ', '내가 뭘 맡길 수 있어?'].map((t) => `<button class="pa-chip" data-fill="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
-      return;
+      if (!heroOn || drawnFor !== cur) msgs.innerHTML = `<div class="pa-hero">${tyri(132)}<h2>${esc(hello())}</h2>
+        <p>${sess && !sess.main && sess.mission ? esc(sess.mission) : `${esc(state.settings.agentName)}예요. 할 일이나 메모를 맡기거나, 파일을 붙이거나, 그냥 물어보세요.`}</p>
+        <div class="pa-chips">${['오늘 할 일 정리해 줘 ✅', '요즘 AI 소식 찾아 줘 🔎', '내가 뭘 맡길 수 있어? 🤔', '심심해, 말 걸어 줘 😆'].map((t, i) => `<button class="pa-chip" style="--i:${i}" data-fill="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+      drawn = []; heroOn = true; drawnFor = cur; paintMood(); downBtn(); return;
     }
+    const fresh = heroOn ? false : drawnFor !== cur;     // 세션을 바꿔 처음 그릴 때는 들어오는 움직임 없이
+    if (heroOn || drawnFor !== cur) { msgs.innerHTML = ''; drawn = []; heroOn = false; drawnFor = cur; }
     let lastAgent = -1; items.forEach((it, i) => { if (it.t === 'agent') lastAgent = i; });
-    const streaming = stream.text ? `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)}</div><div class="md">${md(stream.text)}</div></div></div>` : '';
-    const waiting = sess && sess.busy && !stream.text && !sess.pending ? `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble pa-typing"><i></i><i></i><i></i></div></div>` : '';
-    msgs.innerHTML = items.map((it, i) => itemHtml(it, i === lastAgent && !streaming && !waiting)).join('') + streaming + waiting;
-    if (near) msgs.scrollTop = msgs.scrollHeight;
+    const waiting = !!(sess && sess.busy && !live && !sess.pending);
+    const want = items.map((it, i) => ({ key: `${it.t}:${i}`, html: itemHtml(it, i === lastAgent && !live && !waiting) }));
+    // 쓰는 중인 답은 곧 올 답의 자리(key)를 미리 차지한다 — 다 써지면 같은 줄이 그대로 답이 된다.
+    if (live) want.push({ key: `agent:${items.length}`, live: true, html: `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble live"><div class="pa-meta">${esc(state.settings.agentName)}</div><div class="md"></div></div></div>` });
+    else if (waiting) want.push({ key: 'wait', html: `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble pa-typing"><i></i><i></i><i></i></div></div>` });
+    const make = (w, enter) => { const t = document.createElement('template'); t.innerHTML = w.html.trim(); const n = t.content.firstElementChild; if (enter) n.classList.add('in'); return n; };
+    let added = 0;
+    want.forEach((w, i) => {
+      const d = drawn[i];
+      if (d && d.key === w.key) {
+        if (d.html !== w.html) { const n = make(w, false); d.node.replaceWith(n); d.node = n; d.html = w.html; }
+      } else {
+        // 쓰던 줄이 답으로 굳을 때(자리만 한 칸 밀린 경우 포함)는 다시 튀어나오지 않게
+        const settle = d && d.live && w.key.startsWith('agent:');
+        const n = make(w, !fresh && !settle);
+        if (d) { d.node.replaceWith(n); } else msgs.appendChild(n);
+        drawn[i] = { key: w.key, html: w.html, node: n, live: w.live }; added++;
+      }
+      if (w.live) { drawn[i].live = true; const box = drawn[i].node.querySelector('.md'); const h = md(live); if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; } }
+      else drawn[i].live = false;
+    });
+    while (drawn.length > want.length) drawn.pop().node.remove();
+    paintMood();
+    if (near) toBottom(added > 0 && !fresh && !stick); else if (added) missed += 1;
+    downBtn();
   }
   function renderApproval() {
     const box = el('approval'), p = sess && sess.pending;
@@ -123,7 +196,7 @@
   function renderComposer() {
     const busy = !!(sess && sess.busy), ready = state.model.ready;
     input.disabled = !ready; el('send').disabled = !ready; root.querySelector('.pa-clip').disabled = !ready;
-    el('send').textContent = busy ? '중단' : '보내기';
+    el('sendT').textContent = busy ? '중단' : '보내기';
     el('send').classList.toggle('stop', busy);
   }
   function renderAll(stick) { renderSide(); renderHead(); renderMsgs(stick); renderApproval(); renderComposer(); if (!moodTimer) setMood(restMood()); }
@@ -157,6 +230,11 @@
     try { sess = (await call('GET', `/sessions/${cur}`)).session; }
     catch { cur = 'main'; sess = (await call('GET', '/sessions/main')).session; }
     localStorage.setItem('pa-session', cur);
+    if (stream.done) stream = { mid: '', text: '' };
+    // 답을 기다리는 동안에는 내 마지막 말에 '봤어요'(또는 방금 온 반응)를 계속 붙여 둔다.
+    const u = [...sess.items].reverse().find((it) => it.t === 'user');
+    if (u && !u.react && sess.busy && sess.items[sess.items.length - 1] === u) { u.react = liveReact || '👀'; u.seen = !liveReact; }
+    if (!sess.busy) liveReact = '';
     renderAll(stick);
   }
   let reloadT = 0;
@@ -167,12 +245,16 @@
     const es = new EventSource(API + '/stream');
     es.onmessage = (m) => {
       let ev; try { ev = JSON.parse(m.data); } catch { return; }
-      if (ev.type === 'delta' && ev.id === cur) { if (stream.mid !== ev.mid) stream = { mid: ev.mid, text: '' }; stream.text += ev.text; renderMsgs(false); }
-      else if (ev.type === 'delta-end' && ev.id === cur) { stream = { mid: '', text: '' }; }
+      if (ev.type === 'delta' && ev.id === cur) { if (stream.mid !== ev.mid) stream = { mid: ev.mid, text: '', reacted: false }; stream.text += ev.text; renderMsgs(false); }
+      else if (ev.type === 'delta-end' && ev.id === cur) { stream.done = true; }   // 굳은 답이 올 때까지 쓰던 줄을 그대로 둔다
       else if (ev.type === 'session' && ev.id === cur) {
         const wasBusy = sess && sess.busy;
         reloadSoon();
-        if (wasBusy) setTimeout(() => { if (sess && !sess.busy && !sess.pending) { const last = sess.items[sess.items.length - 1]; setMood(last && last.t === 'notice' && last.kind === 'error' ? 'sad' : 'happy', 2500); } }, 250);
+        if (wasBusy) setTimeout(() => { if (sess && !sess.busy && !sess.pending) {
+          const last = sess.items[sess.items.length - 1], bad = last && last.t === 'notice' && last.kind === 'error';
+          const m = bad ? 'sad' : (last && last.t === 'agent' && last.mood && last.mood !== 'thinking' && last.mood !== 'neutral' ? last.mood : 'happy');
+          setMood(m, 3200); gesture(bad ? 'droop' : 'hop'); if (!bad) fx(['✨', '⭐'], 3);
+        } }, 250);
       }
       else if (ev.type === 'sessions') refreshSessions().catch(() => {});
       else if (ev.type === 'connectors' || ev.type === 'memory') call('GET', '/state').then((s) => { state = s; renderSide(); }).catch(() => {});
@@ -188,8 +270,15 @@
     if (pend.some((x) => !x.id)) { say('파일을 올리는 중입니다. 잠시만요.'); return; }
     sending = true;
     try {
-      await call('POST', `/sessions/${cur}/messages`, { text, attachments: pend.map((x) => x.id) });
-      input.value = ''; pend = []; renderAtts(); grow(); setMood('thinking');
+      const files = pend.map((x) => ({ id: x.id, name: x.name, kind: x.kind || 'text' }));
+      // 보낸 말은 기다리지 않고 바로 보인다. 타이리는 먼저 '봤어요'(👀)를 붙이고, 곧 진짜 반응으로 바뀐다.
+      const mine = { t: 'user', text, at: new Date().toISOString(), from: 'user', react: '👀', seen: true, ...(files.length ? { files } : {}) };
+      if (sess) { sess.items.push(mine); sess.busy = true; }
+      input.value = ''; pend = []; renderAtts(); grow(); closeEmo();
+      el('send').classList.add('pop'); setTimeout(() => el('send').classList.remove('pop'), 420);
+      setMood('thinking'); gesture('nod'); renderMsgs(true); renderComposer();
+      try { await call('POST', `/sessions/${cur}/messages`, { text, attachments: files.map((f) => f.id) }); }
+      catch (e) { if (sess) { sess.items = sess.items.filter((x) => x !== mine); sess.busy = false; } input.value = text; grow(); renderMsgs(true); renderComposer(); setMood('sad', 2000); throw e; }
     } catch (e) { say(e.message); }
     sending = false;
   }
@@ -206,7 +295,7 @@
       if (file.size > 8_000_000) { say(`${file.name}: 파일이 너무 큽니다(8MB 까지).`); continue; }
       const item = { key: Math.random().toString(36).slice(2), name: file.name || '붙여넣은 이미지' };
       pend.push(item); renderAtts();
-      try { item.id = (await call('POST', '/attachments', { name: item.name, mime: file.type || '', data: await toBase64(file) })).attachment.id; }
+      try { const a = (await call('POST', '/attachments', { name: item.name, mime: file.type || '', data: await toBase64(file) })).attachment; item.id = a.id; item.kind = a.kind; }
       catch (e) { say(`${item.name}: ${e.message}`); pend = pend.filter((x) => x !== item); }
       renderAtts();
     }
@@ -232,7 +321,16 @@
 
   const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 180) + 'px'; };
   el('form').addEventListener('submit', (e) => { e.preventDefault(); send(); });
-  input.addEventListener('input', () => { grow(); wake(); });
+  input.addEventListener('input', () => { grow(); wake(); el('send').classList.toggle('has', !!input.value.trim()); if (mood === 'neutral' && input.value.length % 12 === 1) gesture('peek'); });
+  msgs.addEventListener('scroll', () => downBtn(), { passive: true });
+  const closeEmo = () => { el('emo').hidden = true; };
+  el('emo').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-emo]'); if (!b) return;
+    const a = input.selectionStart ?? input.value.length, z = input.selectionEnd ?? a;
+    input.value = input.value.slice(0, a) + b.dataset.emo + input.value.slice(z); const at = a + b.dataset.emo.length;
+    input.focus(); input.setSelectionRange(at, at); grow(); el('send').classList.add('has');
+  });
+  addEventListener('pointerdown', (e) => { if (!el('emo').hidden && !e.target.closest('.pa-emo, .pa-emo-btn')) closeEmo(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } });
 
   /* ---------- 대화 상자 ---------- */
@@ -298,18 +396,31 @@
   /* ---------- 누르기 ---------- */
   const closeSide = () => root.classList.remove('side-open');
   root.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-act],[data-id],[data-fill],[data-appr],.pa-tyri');
+    const t = e.target.closest('[data-act],[data-id],[data-fill],[data-appr],[data-react],[data-copy],.pa-tyri');
     if (!t || dialog.contains(t)) return;
     wake();
     if (t.dataset.id) { cur = t.dataset.id; stream = { mid: '', text: '' }; closeSide(); loadSession(true).then(renderSide); return; }
     if (t.dataset.fill !== undefined) { input.value = t.dataset.fill; input.focus(); grow(); return; }
     if (t.dataset.appr !== undefined) { call('POST', `/sessions/${cur}/approve`, { toolUseId: sess.pending.toolUseId, ok: t.dataset.appr === '1' }).catch((x) => say(x.message)); return; }
-    if (t.classList.contains('pa-tyri')) { setMood(mood === 'wink_right' ? 'love' : 'wink_right', 1600); return; }
+    if (t.dataset.react) {
+      const love = t.dataset.react === '❤️', on = !t.classList.contains('mine');
+      call('POST', `/sessions/${cur}/react`, { mi: Number(t.dataset.mi), emoji: t.dataset.react }).catch((x) => say(x.message));
+      if (on) { setMood(love ? 'love' : t.dataset.react === '🤔' ? 'thinking' : t.dataset.react === '😮' ? 'surprised' : 'happy', 2200); gesture('hop'); fx(t.dataset.react, 5); }
+      return;
+    }
+    if (t.dataset.copy) {
+      const it = sess.items.find((x) => x.t === 'agent' && String(x.mi) === t.dataset.copy);
+      if (it && navigator.clipboard) navigator.clipboard.writeText(it.text).then(() => { t.textContent = '✓'; setTimeout(() => { t.textContent = '⧉'; }, 1200); }).catch(() => say('복사하지 못했습니다.'));
+      return;
+    }
+    if (t.classList.contains('pa-tyri')) { const next = { wink_right: 'love', love: 'happy', happy: 'surprised' }[mood] || 'wink_right'; setMood(next, 1800); gesture(next === 'surprised' ? 'pop' : 'hop'); fx(next === 'love' ? ['💕', '❤️'] : next === 'surprised' ? '❗' : ['✨', '💫'], 4); return; }
     const act = t.dataset.act;
     if (act === 'new') newSession();
     else if (act === 'edit') editSession();
     else if (act === 'connectors') connectorsDialog();
     else if (act === 'attach') el('file').click();
+    else if (act === 'emoji') { el('emo').hidden = !el('emo').hidden; }
+    else if (act === 'down') { missed = 0; toBottom(true); }
     else if (act === 'handoff') handoff();
     else if (act === 'settings') settingsDialog();
     else if (act === 'openSide') root.classList.add('side-open');
