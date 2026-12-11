@@ -10,3 +10,21 @@ node_modules/
 .DS_Store
 *.log
 dist/
+
+# personal-agent-ana — 공개 저장소. 개인 데이터·비밀은 절대 커밋하지 않는다
+CLAUDE.local.md
+.claude/settings.local.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials*.json
+token*.json
+*.sqlite
+*.sqlite3
+*.db
+uploads/
+connectors/*/data/
+local/
