@@ -11,6 +11,7 @@ const dday = (due) => { const t = Date.parse(`${due}T00:00:00`); return Number.i
 const SYSTEM = `You prepare a short morning brief for one person, as their personal assistant.
 You get facts as JSON: what is remembered about them, their open todos, their chat sessions (mission, due date and days left, last lines), and which earlier cards they liked or disliked.
 Write 3 to 5 cards about what deserves their attention TODAY. Prefer: things with a date coming up (say how many days or weeks are left and what should be decided by now), todos that are open, a conversation left unfinished. Skip anything they disliked; lean toward what they liked.
+The sessions list is the truth: never write a card about a session that is not in it (deletedSessions were removed by the person, even if a conversation still mentions them).
 Use only the facts given. Never invent tasks, dates, people or numbers. If there is little to go on, write fewer cards and make one of them an invitation to tell you what is on their plate.
 Write in the person's language (the language of their sessions and todos). Friendly, concrete, short.
 Answer with ONLY a JSON array, no other text. Each card: {"emoji": one emoji, "title": up to 40 characters, "body": one or two sentences, "session": the id of the session this belongs to or "main", "starter": a short first message the person could send to continue, in their voice}.`;
@@ -39,7 +40,7 @@ function createBrief({ store, connectors, getProvider, emit }) {
       return { id: s.id, title: s.title, mission: (s.mission || '').slice(0, 300), ...(s.dueDate ? { dueDate: s.dueDate, daysLeft: dday(s.dueDate) } : {}), messages: s.messages.length, last };
     });
     const fb = feedback().slice(-20);
-    return { today: day(), weekday: new Date().toLocaleDateString('en-US', { weekday: 'long' }), about: store.settings().about || '', memory: store.memory().map((m) => m.text), todos, sessions,
+    return { today: day(), weekday: new Date().toLocaleDateString('en-US', { weekday: 'long' }), about: store.settings().about || '', memory: store.memory().map((m) => m.text), todos, sessions, deletedSessions: store.deletedSessions(),
       liked: fb.filter((x) => x.vote === 'up').map((x) => x.title), disliked: fb.filter((x) => x.vote === 'down').map((x) => x.title) };
   }
 
