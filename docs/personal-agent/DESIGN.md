@@ -79,6 +79,35 @@
 - 사용자 승인: DeepAgents `interruptOn` 대신 도구 함수 내부 대기 방식 (체크포인터 불필요)
 - 계획 · 가상 파일 전용 화면 없음 — 대화의 도구 표시로만 확인
 
+### 2.4 모델 스펙
+
+| 용도 | 모델 | 비고 |
+|---|---|---|
+| 대화 (메인 에이전트 · 서브에이전트 · 요약) | `claude-opus-5-5` (기본값) | Settings 에서 변경 가능 |
+| 아침 브리핑 | `claude-haiku-5-5` (고정) | effort `low` · 도구 없음 · 1회 호출 |
+| 테스트 · 연습 모드 | 모의 모델 (`PERSONAL_PROVIDER=mock`) | 외부 전송 없음 |
+
+선택 가능 모델 (단가: USD / 100만 토큰 · `provider.js` 단가표 기준)
+
+| 모델 | 모델 ID | 컨텍스트 | 최대 출력 | 입력 | 출력 | 캐시 읽기 |
+|---|---|---|---|---|---|---|
+| Claude Opus 5.5 | `claude-opus-5-5` | 1M | 128K | $4 | $20 | $0.20 |
+| Claude Sonnet 5.5 | `claude-sonnet-5-5` | 1M | 128K | $2 | $10 | $0.10 |
+| Claude Haiku 5.5 | `claude-haiku-5-5` | 1M | — | $0.10 | $0.50 | $0.01 |
+| Claude Fable 5.2 | `claude-fable-5-2` | 1M | 128K | $8 | $40 | $0.20 |
+
+호출 파라미터 (`personal/provider.js`)
+
+- API: Claude Messages API · 공식 SDK `@anthropic-ai/sdk` · 스트리밍
+- `max_tokens`: 64,000
+- effort: `output_config.effort` — 기본 `medium` · 선택지 `low` · `medium` · `high` · `xhigh`
+- thinking: 파라미터 미지정 → 모델 기본(적응형)
+- 프롬프트 캐시: 요청 단위 `cache_control: ephemeral` + 시스템 프롬프트 고정부
+- 거절 대체: 베타 `server-side-fallback-2026-07-01` · `fallbacks: "default"` (Opus 5.5 · Sonnet 5.5 · Fable 5.2)
+- 웹 검색: 서버 도구 `web_search_20260318` · 호출당 최대 5회
+- 요약 기준: 약 17만 토큰 (모델 컨텍스트 1M 대비 보수적 설정)
+- 턴당 모델 호출 상한: 24회
+
 ## 3. 한 턴의 흐름
 
 {{diagram:turn}}
