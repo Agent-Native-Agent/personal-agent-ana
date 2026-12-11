@@ -41,9 +41,11 @@
       <header class="pa-head">
         <button class="pa-icon pa-burger" data-act="openSide" aria-label="세션 목록">☰</button>
         <div class="pa-title"><b data-el="title"></b><span data-el="mission"></span></div>
+        <button class="pa-workbtn" data-act="work" data-el="workBtn" hidden title="이 세션의 계획과 작업 파일" aria-label="계획과 작업 파일"></button>
         <button class="pa-handoff" data-act="handoff" title="이 대화를 ANA 코딩 채팅으로 넘겨, 앱을 고치거나 연결을 만들게 합니다">ANA 에게 넘기기</button>
         <button class="pa-icon" data-act="edit" title="세션 이름·미션" aria-label="세션 이름·미션">✎</button>
       </header>
+      <aside class="pa-work" data-el="work" aria-label="계획과 작업 파일" hidden></aside>
       <div class="pa-brief" data-el="brief" hidden></div>
       <div class="pa-msgs" data-el="msgs" aria-live="polite"></div>
       <button class="pa-down" data-el="down" data-act="down" hidden aria-label="맨 아래로">↓ <span data-el="downN"></span></button>
@@ -316,7 +318,7 @@
     const u = [...sess.items].reverse().find((it) => it.t === 'user');
     if (u && !u.react && sess.busy && sess.items[sess.items.length - 1] === u) { u.react = liveReact || '👀'; u.seen = !liveReact; }
     if (!sess.busy) liveReact = '';
-    renderAll(stick);
+    renderAll(stick); renderWork();
   }
   let reloadT = 0;
   const reloadSoon = () => { clearTimeout(reloadT); reloadT = setTimeout(() => loadSession(false), 60); };
@@ -440,17 +442,50 @@
     const del = dialog.querySelector('[value="delete"]');
     if (del) del.onclick = async (e) => { e.preventDefault(); if (!confirm(`"${sess.title}" 세션과 그 대화를 지울까요?`)) return; await call('DELETE', `/sessions/${cur}`, {}); cur = 'main'; dialog.close(); await loadState(); };
   }
+  /* ---------- 작업 패널: 이 세션의 계획과 가상 파일 ---------- */
+  let workOpen = localStorage.getItem('pa-work') === '1';
+  const kb = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+  function renderWork() {
+    const w = (sess && sess.work) || { todos: [], files: [] }, btn = el('workBtn'), box = el('work');
+    const done = w.todos.filter((t) => t.status === 'completed').length, any = w.todos.length || w.files.length;
+    btn.hidden = !any;
+    btn.textContent = [w.todos.length ? `계획 ${done}/${w.todos.length}` : '', w.files.length ? `파일 ${w.files.length}` : ''].filter(Boolean).join(' · ');
+    btn.classList.toggle('on', workOpen && !!any);
+    const show = workOpen && !!any;
+    box.hidden = !show; root.querySelector('.pa-main').classList.toggle('work-open', show);
+    if (!show) return;
+    const mark = { completed: '✓', in_progress: '▸', pending: '' }, word = { completed: '완료', in_progress: '진행 중', pending: '대기' };
+    box.innerHTML = `<div class="pa-work-h"><b>작업</b><button class="pa-icon" data-act="work" aria-label="닫기">✕</button></div>
+      <h4>계획 ${w.todos.length ? `<small>${done}/${w.todos.length}</small>` : ''}</h4>
+      ${w.todos.length ? `<div class="pa-work-bar"><i style="width:${Math.round(done / w.todos.length * 100)}%"></i></div><ol class="pa-todos">${w.todos.map((t) => `<li class="${t.status}"><span class="pa-todo-m" title="${word[t.status]}">${mark[t.status]}</span><span>${esc(t.text)}</span></li>`).join('')}</ol>` : '<p class="pa-work-none">아직 계획이 없습니다.</p>'}
+      <h4>작업 파일 ${w.files.length ? `<small>${w.files.length}</small>` : ''}</h4>
+      ${w.files.length ? `<ul class="pa-files">${w.files.map((f) => `<li><button type="button" data-act="workFile" data-path="${esc(f.path)}"><b>${esc(f.path)}</b><small>${kb(f.size)}${f.modifiedAt ? ` · ${new Date(f.modifiedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}</small></button></li>`).join('')}</ul>` : '<p class="pa-work-none">아직 파일이 없습니다.</p>'}
+      <p class="pa-work-note">세션 안에만 있는 파일입니다. 내 컴퓨터의 파일이 아닙니다.${w.summarized ? ' · 긴 대화의 앞부분은 요약되어 있습니다.' : ''}</p>`;
+  }
+  async function openWorkFile(p) {
+    let f; try { f = await call('GET', `/sessions/${cur}/files?path=${encodeURIComponent(p)}`); } catch (e) { return say(e.message); }
+    const isMd = /\.(md|markdown)$/i.test(p) && typeof mdHtml === 'function';
+    open(`<h3>${esc(p)}</h3><div class="pa-filebody${isMd ? ' md' : ''}">${isMd ? mdHtml(f.content) : `<pre>${esc(f.content)}</pre>`}</div>${f.truncated ? '<p class="pa-sub">길어서 앞부분만 보여 줍니다. 전체는 내려받아 보세요.</p>' : ''}
+      ${buttons('', `<a class="pa-btn" href="${API}/sessions/${cur}/files?path=${encodeURIComponent(p)}&download=1">내려받기</a><button type="button" class="pa-btn" data-copyfile>복사</button>`)}`);
+    dialog.classList.add('wide'); dialog.addEventListener('close', () => dialog.classList.remove('wide'), { once: true });
+    const cp = dialog.querySelector('[data-copyfile]'); if (cp) cp.onclick = () => navigator.clipboard && navigator.clipboard.writeText(f.content).then(() => { cp.textContent = '복사됨'; }).catch(() => say('복사하지 못했습니다.'));
+  }
+
   function connectorsDialog() {
     open(`<h3>연결</h3><p class="pa-sub">에이전트가 쓰는 도구입니다. 모든 세션이 같은 연결과 권한을 씁니다.</p>
       <div class="pa-conns">${state.connectors.map((c) => `<div class="pa-conn"><div><b>${esc(c.name)}${c.planned ? ' <em class="pa-tag">준비 중</em>' : ''}</b><span>${esc(c.description)}</span>
         <small>${[...c.tools.map((t) => `${esc(t.name)}${t.access === 'write' ? ' ✎' : ''}`), ...(c.server || []).map((n) => `${esc(n)} (모델 쪽에서 실행)`)].join(' · ')}</small>
-        ${(c.config || []).map((f) => `<label class="pa-conn-cfg"><span>${esc(f.label)}</span><textarea rows="2" data-cfg="${esc(c.id)}" data-key="${esc(f.key)}" spellcheck="false">${esc(f.value)}</textarea></label>`).join('')}</div>
+        ${(c.config || []).map((f) => `<label class="pa-conn-cfg"><span>${esc(f.label)}</span><textarea rows="2" data-cfg="${esc(c.id)}" data-key="${esc(f.key)}" spellcheck="false">${esc(f.value)}</textarea></label>`).join('')}
+        ${c.oauth ? `<div class="pa-oauth">${c.oauth.connected ? `<span class="pa-ok">● ${esc(c.oauth.account || 'Google 계정')} 연결됨</span>${c.oauth.owner === c.id ? `<button type="button" class="pa-btn" data-oauth-off="${esc(c.id)}">연결 끊기</button>` : ''}`
+          : !c.oauth.hasClient ? '<span>먼저 System › Settings 의 키 · 토큰에 Gmail OAuth 클라이언트 ID 와 보안 비밀을 등록해 주세요.</span>'
+          : `<a class="pa-btn pri" href="${API}/oauth/${esc(c.oauth.owner)}/start?origin=${encodeURIComponent(location.origin)}">Google 로그인</a><span>${c.oauth.owner === c.id ? 'Gmail 과 Calendar 를 한 번에 연결합니다.' : 'Gmail 과 같은 로그인을 씁니다.'}</span>`}</div>` : ''}</div>
         <div class="pa-conn-sw">${c.planned ? '<small>키·토큰은 System › Settings</small>' : `<label><input type="checkbox" data-conn="${esc(c.id)}" data-k="enabled"${c.enabled ? ' checked' : ''}> 켜기</label>`}
         ${c.tools.some((t) => t.access === 'write') ? `<label title="끄면 바꾸는 일(✎)마다 승인을 묻습니다"><input type="checkbox" data-conn="${esc(c.id)}" data-k="autoApprove"${c.autoApprove ? ' checked' : ''}> 묻지 않고 실행</label>` : ''}</div></div>`).join('')}</div>
       <p class="pa-sub">필요한 연결이 없나요? 오른쪽 아래 채팅 버튼으로 ANA 를 열어 "○○ 연결을 추가해 줘"라고 하면 만들어 붙일 수 있습니다.</p>${buttons('')}`);
     dialog.querySelectorAll('[data-cfg]').forEach((ta) => { ta.onchange = async () => {
       try { state.connectors = (await call('POST', `/connectors/${ta.dataset.cfg}`, { config: { [ta.dataset.key]: ta.value } })).connectors; say('저장했습니다.'); } catch (e) { say(e.message); }
     }; });
+    dialog.querySelectorAll('[data-oauth-off]').forEach((b) => { b.onclick = async () => { try { state.connectors = (await call('POST', `/oauth/${b.dataset.oauthOff}/disconnect`, {})).connectors; connectorsDialog(); renderSide(); } catch (e) { say(e.message); } }; });
     dialog.querySelectorAll('[data-conn]').forEach((cb) => { cb.onchange = async () => {
       try { state.connectors = (await call('POST', `/connectors/${cb.dataset.conn}`, { [cb.dataset.k]: cb.checked })).connectors; renderSide(); } catch (e) { say(e.message); cb.checked = !cb.checked; }
     }; });
@@ -509,6 +544,8 @@
     if (t.classList.contains('pa-tyri')) { const next = { wink_right: 'love', love: 'happy', happy: 'surprised' }[mood] || 'wink_right'; setMood(next, 1800); gesture(next === 'surprised' ? 'pop' : 'hop'); fx(next === 'love' ? ['💕', '❤️'] : next === 'surprised' ? '❗' : ['✨', '💫'], 4); return; }
     const act = t.dataset.act;
     if (act === 'new') newSession();
+    else if (act === 'work') { workOpen = !workOpen; localStorage.setItem('pa-work', workOpen ? '1' : '0'); renderWork(); }
+    else if (act === 'workFile') openWorkFile(t.dataset.path);
     else if (act === 'edit') editSession();
     else if (act === 'connectors') connectorsDialog();
     else if (act === 'theme') { const now = themeNow(), next = { auto: 'light', light: 'dark', dark: 'auto' }[now] || 'auto'; if (typeof setTheme === 'function') setTheme(next); paintTheme(); say(`화면 테마: ${THEME_LABEL[next]}`); }

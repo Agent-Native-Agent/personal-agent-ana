@@ -132,8 +132,17 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     }
     // 서버 쪽 도구는 응답이 끝나면 더 돌지 않는다 — 결과 블록이 없어도 '도는 중'으로 남기지 않는다.
     if (!engine.busy(s.id)) for (const it of tools.values()) if (it.status === 'running' && it.name === 'web_search') it.status = 'done';
-    return { id: s.id, title: s.title, mission: s.mission, greeting: s.greeting || '', starters: s.starters || [], dueDate: s.dueDate || '', daysLeft: s.dueDate ? brief.dday(s.dueDate) : null, createdBy: s.createdBy, main: s.id === store.MAIN, busy: engine.busy(s.id), pending: s.pending, items };
+    return { id: s.id, title: s.title, mission: s.mission, greeting: s.greeting || '', starters: s.starters || [], dueDate: s.dueDate || '', daysLeft: s.dueDate ? brief.dday(s.dueDate) : null, createdBy: s.createdBy, main: s.id === store.MAIN, busy: engine.busy(s.id), pending: s.pending, work: workOf(s), items };
   }
+  // 세션의 DeepAgents 작업 상태: 계획(todos)과 가상 파일. 화면의 작업 패널이 쓴다.
+  const fileText = (f) => (f && Array.isArray(f.content) ? f.content.join('\n') : String((f && f.content) || ''));
+  const workOf = (s) => {
+    const d = s.deep || {};
+    const todos = (Array.isArray(d.todos) ? d.todos : []).slice(0, 50).map((t) => ({ text: String(t.content || '').slice(0, 300), status: ['pending', 'in_progress', 'completed'].includes(t.status) ? t.status : 'pending' }));
+    const files = Object.entries(d.files || {}).filter(([p]) => !p.startsWith('/large_tool_results/') && !p.startsWith('/conversation_history/')).slice(0, 100)
+      .map(([p, f]) => ({ path: p, size: Buffer.byteLength(fileText(f)), modifiedAt: (f && f.modified_at) || '' })).sort((x, y) => String(y.modifiedAt).localeCompare(String(x.modifiedAt)));
+    return { todos, files, summarized: d.summarized || '' };
+  };
   const sessions = () => store.list().map((x) => ({ ...x, busy: engine.busy(x.id) }));
   const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0, memoryConfirm: s.memoryConfirm !== false }; };
   const hasTyri = fs.existsSync(path.join(__dirname, 'tyri', 'neutral.webp'));
@@ -303,6 +312,27 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       return json(200, { ok: true, settings: publicSettings() });
     }
 
+    // OAuth 로그인: 시작(동의 화면으로 이동) → 콜백(코드 교환 · 토큰 저장) → 화면으로 복귀. 토큰은 화면에 내보내지 않는다.
+    if (a === 'oauth') {
+      const page = (title, msg) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
+        res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px system-ui;max-width:520px;margin:18vh auto;padding:0 20px;line-height:1.6"><h2>${title}</h2><p>${msg}</p><p><a href="/#/work">개인 에이전트로 돌아가기</a></p>`); return true; };
+      const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+      if (b === 'callback' && method === 'GET') {
+        if (url.searchParams.get('error')) return page('로그인이 취소되었습니다', `Google 응답: ${esc(url.searchParams.get('error'))}`);
+        try { const r = await connectors.oauth.finish(String(url.searchParams.get('state') || ''), String(url.searchParams.get('code') || '')); emit({ type: 'connectors' }); return page('Google 계정이 연결되었습니다', `${esc(r.account || '계정')} — 이제 연결 화면에서 Gmail · Google Calendar 를 켜면 됩니다.`); }
+        catch (e) { return page('로그인을 마치지 못했습니다', esc(e.userFacing ? e.message : '알 수 없는 오류입니다. 다시 시도해 주세요.')); }
+      }
+      if (b && c === 'start' && method === 'GET') {
+        let origin; try { origin = new URL(String(url.searchParams.get('origin') || '')).origin; } catch { origin = ''; }
+        if (!/^https?:\/\//.test(origin)) return json(400, { error: 'origin required' });
+        let to; try { to = connectors.oauth.start(b, `${origin}/api/personal/oauth/callback`); } catch (e) { return page('로그인을 시작할 수 없습니다', esc(e.userFacing ? e.message : '알 수 없는 오류입니다.')); }
+        if (!to) return json(404, { error: 'no such connector' });
+        res.writeHead(302, { location: to, 'cache-control': 'no-store' }); res.end(); return true;
+      }
+      if (b && c === 'disconnect' && method === 'POST') { await connectors.oauth.disconnect(b); emit({ type: 'connectors' }); return json(200, { ok: true, connectors: connectors.list() }); }
+      return json(404, { error: 'not found' });
+    }
+
     if (a === 'connectors' && b && method === 'POST') {
       const st = connectors.setState(b, body);
       return st ? (emit({ type: 'connectors' }), json(200, { ok: true, connectors: connectors.list() })) : json(404, { error: 'no such connector' });
@@ -348,6 +378,16 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         const r = await engine.send(s.id, text, { attachments: atts });
         return r.ok ? json(202, { ok: true }) : json(r.code, { error: r.error === 'busy' ? '아직 앞의 답변을 쓰는 중입니다.' : r.error });
       }
+      // 가상 파일 하나 보기 · 내려받기(download=1). 세션 상태에 있는 경로만.
+      if (c === 'files' && method === 'GET') {
+        const want = String(url.searchParams.get('path') || ''), f = ((s.deep || {}).files || {})[want];
+        if (!f) return json(404, { error: 'no such file' });
+        const content = fileText(f);
+        if (url.searchParams.get('download') !== '1') return json(200, { path: want, content: content.slice(0, 400000), truncated: content.length > 400000, modifiedAt: f.modified_at || '' });
+        const name = (want.split('/').pop() || 'file.txt').replace(/[^\w.\-가-힣 ]/g, '_');
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, 'content-security-policy': "default-src 'none'" });
+        res.end(content); return true;
+      }
       // 답변에 내가 붙이는 반응(이모지 하나). 같은 것을 다시 누르면 뗀다.
       if (c === 'react' && method === 'POST') {
         const m = s.messages[Number(body.mi)];
@@ -363,7 +403,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     return json(404, { error: 'not found' });
   }
 
-  return { handle, engine, store, connectors, close: () => { clearInterval(beat); brief.stop(); engine.stopAll(); for (const res of clients) { try { res.end(); } catch {} } } };
+  return { handle, engine, store, connectors, brief, close: () => { clearInterval(beat); brief.stop(); engine.stopAll(); for (const res of clients) { try { res.end(); } catch {} } } };
 }
 
 module.exports = { createPersonalApi };

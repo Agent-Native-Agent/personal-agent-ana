@@ -424,3 +424,27 @@
 .pa-card-b .pa-icon, .pa-card-b button:not(.pa-btn) { font-size: 12px; padding: 2px; }
 .pa-card-x { top: 4px; right: 4px; font-size: 10px; }
 .pa-card:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, .1); }
+/* 작업 패널 — 세션의 계획과 가상 파일 */
+.pa-workbtn { height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-sub); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pa-workbtn.on { background: var(--acc-soft, var(--surface-2)); color: var(--acc); border-color: var(--acc); }
+.pa-work { position: absolute; inset: 0 0 0 auto; width: min(320px, 92%); z-index: 4; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; overflow-y: auto; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0, 0, 0, .08); }
+.pa-work[hidden] { display: none; }
+@media (min-width: 1100px) { .pa-main.work-open { padding-right: 320px; } .pa-work { box-shadow: none; } }
+.pa-work-h { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.pa-work h4 { margin: 10px 0 2px; font-size: 12.5px; color: var(--text-sub); display: flex; gap: 6px; align-items: baseline; } .pa-work h4 small { font-weight: 500; color: var(--text-weak); }
+.pa-work-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; } .pa-work-bar i { display: block; height: 100%; background: var(--acc); transition: width .3s; }
+.pa-todos { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pa-todos li { display: flex; gap: 8px; font-size: 13px; line-height: 1.45; }
+.pa-todo-m { flex: 0 0 16px; height: 16px; margin-top: 2px; border: 1.5px solid var(--line); border-radius: 50%; font-size: 10px; line-height: 13px; text-align: center; color: var(--surface); }
+.pa-todos li.completed .pa-todo-m { background: var(--ok, #16a34a); border-color: var(--ok, #16a34a); } .pa-todos li.completed span:last-child { color: var(--text-weak); text-decoration: line-through; }
+.pa-todos li.in_progress .pa-todo-m { border-color: var(--acc); color: var(--acc); } .pa-todos li.in_progress span:last-child { font-weight: 600; }
+.pa-files { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pa-files button { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); font: inherit; cursor: pointer; }
+.pa-files button:hover { border-color: var(--acc); } .pa-files b { font-size: 12.5px; font-family: var(--mono, ui-monospace, monospace); word-break: break-all; } .pa-files small { font-size: 11px; color: var(--text-weak); }
+.pa-work-none, .pa-work-note { margin: 4px 0; font-size: 12px; color: var(--text-weak); } .pa-work-note { margin-top: auto; padding: 10px 56px 4px 0; }
+dialog.wide { width: min(820px, 94vw); max-width: none; }
+.pa-filebody { max-height: 62vh; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: 13.5px; }
+.pa-filebody pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
+/* 커넥터의 OAuth 로그인 줄 */
+.pa-oauth { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--text-sub); } .pa-oauth a.pa-btn { text-decoration: none; } .pa-ok { color: var(--ok, #16a34a); font-weight: 600; }
+a.pa-btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; } a.pa-btn.pri { color: #fff; }

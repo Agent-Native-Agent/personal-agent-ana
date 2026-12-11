@@ -178,13 +178,114 @@ test('keys and tokens are stored but never returned; connectors read only their 
 test('planned connectors show their settings fields but never switch on or give tools', async () => {
   const t = make({ script: [] });
   const keys = (await request(t.api, 'GET', '/api/personal/keys')).json.keys.map((k) => k.name);
-  for (const n of ['gmail.clientId', 'gmail.clientSecret', 'google_calendar.clientId', 'slack.userToken', 'telegram.botToken', 'maps.kakaoRestKey', 'mcp.authToken', 'a2a.token', 'kakao.restApiKey']) assert.ok(keys.includes(n), n);
-  await request(t.api, 'POST', '/api/personal/connectors/gmail', { body: { enabled: true, config: { account: 'user@example.com' } } });
-  const g = (await request(t.api, 'GET', '/api/personal/state')).json.connectors.find((c) => c.id === 'gmail');
+  for (const n of ['gmail.clientId', 'gmail.clientSecret', 'slack.userToken', 'telegram.botToken', 'maps.kakaoRestKey', 'mcp.authToken', 'a2a.token', 'kakao.restApiKey']) assert.ok(keys.includes(n), n);
+  await request(t.api, 'POST', '/api/personal/connectors/slack', { body: { enabled: true } });
+  const g = (await request(t.api, 'GET', '/api/personal/state')).json.connectors.find((c) => c.id === 'slack');
   assert.equal(g.planned, true); assert.equal(g.enabled, false);
-  assert.equal(g.config.find((f) => f.key === 'account').value, 'user@example.com');      // 설정은 미리 저장된다
-  assert.ok(!t.api.connectors.toolDefs().some((d) => d.name.startsWith('gmail__')));
+  assert.ok(!t.api.connectors.toolDefs().some((d) => d.name.startsWith('slack__')));
   t.close();
+});
+
+// 가짜 Google: 토큰 교환 · Gmail · Calendar 를 흉내 낸다. 실제 Google 로는 아무것도 가지 않는다.
+function fakeGoogle() {
+  const http = require('node:http'), seen = [];
+  const idToken = `x.${Buffer.from(JSON.stringify({ email: 'user@example.com' })).toString('base64url')}.y`;
+  const srv = http.createServer((req, res) => {
+    let raw = ''; req.on('data', (c) => (raw += c)).on('end', () => {
+      const u = new URL(req.url, 'http://g'), send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      seen.push({ method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), body: raw, auth: req.headers.authorization || '' });
+      if (u.pathname === '/token') { const f = new URLSearchParams(raw); return send(200, { access_token: `at_${f.get('grant_type')}_${seen.length}`, expires_in: 3600, scope: 's', ...(f.get('grant_type') === 'authorization_code' ? { refresh_token: 'rt_1', id_token: idToken } : {}) }); }
+      if (u.pathname === '/revoke') return send(200, {});
+      if (!/^Bearer at_/.test(req.headers.authorization || '')) return send(401, { error: { status: 'UNAUTHENTICATED' } });
+      if (u.pathname === '/gmail/v1/users/me/messages' && req.method === 'GET') return send(200, { messages: [{ id: 'm1', threadId: 't1' }] });
+      if (u.pathname === '/gmail/v1/users/me/messages/m1') return send(200, { id: 'm1', threadId: 't1', snippet: '회의 자료 보냅니다', labelIds: ['INBOX', 'UNREAD'],
+        payload: { headers: [{ name: 'From', value: 'Alice <alice@example.com>' }, { name: 'Subject', value: '회의 자료' }, { name: 'Date', value: 'Mon, 1 Feb 2027 09:00:00 +0900' }, { name: 'Message-ID', value: '<abc@example.com>' }],
+          parts: [{ mimeType: 'text/plain', body: { data: Buffer.from('첨부 확인 부탁드립니다.').toString('base64url') } }, { filename: 'plan.pdf', mimeType: 'application/pdf', body: { size: 1234 } }] } });
+      if (u.pathname === '/gmail/v1/users/me/messages/send') return send(200, { id: 'sent1', threadId: 't1' });
+      if (u.pathname === '/calendar/v3/calendars/primary/events' && req.method === 'GET') return send(200, { items: [{ id: 'e1', summary: '주간 회의', start: { dateTime: '2027-02-01T10:00:00+09:00' }, end: { dateTime: '2027-02-01T11:00:00+09:00' } }] });
+      if (u.pathname === '/calendar/v3/calendars/primary/events' && req.method === 'POST') return send(200, { id: 'e2', ...JSON.parse(raw) });
+      return send(404, { error: { status: 'NOT_FOUND' } });
+    });
+  });
+  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({ seen, base: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => srv.close(r)) })));
+}
+// JSON 이 아닌 응답(리다이렉트 · HTML)을 받는 요청
+function rawRequest(api, method, url) {
+  return new Promise((resolve) => {
+    const { Readable } = require('node:stream');
+    const req = Object.assign(Readable.from([]), { method, headers: { host: 'x' }, socket: { remoteAddress: '127.0.0.1' } });
+    const res = { code: 0, headers: {}, writeHead(c, h) { this.code = c; this.headers = h || {}; }, end(d) { resolve({ code: this.code, headers: this.headers, body: String(d || '') }); }, write() {} };
+    api.handle(req, res, new URL(url, 'http://x'));
+  });
+}
+async function googleSignIn(t) {
+  for (const [name, value] of [['gmail.clientId', 'client-id-123.apps.example'], ['gmail.clientSecret', 'client-secret-456']]) await request(t.api, 'POST', '/api/personal/keys', { body: { name, value } });
+  const start = await rawRequest(t.api, 'GET', '/api/personal/oauth/google_calendar/start?origin=' + encodeURIComponent('https://agent.example'));
+  const to = new URL(start.headers.location);
+  const done = await rawRequest(t.api, 'GET', `/api/personal/oauth/callback?state=${encodeURIComponent(to.searchParams.get('state'))}&code=code_1`);
+  return { start, to, done };
+}
+
+test('Google sign-in: one consent covers Gmail and Calendar, tokens stay in the data folder, tools appear only after sign-in', async () => {
+  const g = await fakeGoogle(); process.env.PERSONAL_GOOGLE_BASE = g.base;
+  const t = make({ script: [] });
+  try {
+    for (const id of ['gmail', 'google_calendar']) await request(t.api, 'POST', `/api/personal/connectors/${id}`, { body: { enabled: true } });
+    assert.ok(!t.api.connectors.toolDefs().some((d) => /^(gmail|google_calendar)__/.test(d.name)), 'no tools before sign-in');
+    const noKeys = await rawRequest(t.api, 'GET', '/api/personal/oauth/gmail/start?origin=' + encodeURIComponent('https://agent.example'));
+    assert.equal(noKeys.code, 200); assert.match(noKeys.body, /System › Settings/);          // 키가 없으면 안내 화면
+    const { start, to, done } = await googleSignIn(t);
+    assert.equal(start.code, 302);
+    assert.equal(to.searchParams.get('redirect_uri'), 'https://agent.example/api/personal/oauth/callback');
+    assert.equal(to.searchParams.get('access_type'), 'offline'); assert.equal(to.searchParams.get('code_challenge_method'), 'S256');
+    for (const sc of ['gmail.readonly', 'gmail.compose', 'calendar.events']) assert.ok(to.searchParams.get('scope').includes(sc), sc);
+    assert.match(done.body, /user@example\.com/);
+    const tok = g.seen.find((x) => x.path === '/token'), form = new URLSearchParams(tok.body);
+    assert.equal(form.get('code'), 'code_1'); assert.ok(form.get('code_verifier').length > 40); assert.equal(form.get('client_secret'), 'client-secret-456');
+    const f = path.join(t.dataDir, 'connectors/gmail/oauth.json');
+    assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+    const state = (await request(t.api, 'GET', '/api/personal/state')).json;
+    for (const id of ['gmail', 'google_calendar']) { const c = state.connectors.find((x) => x.id === id); assert.equal(c.oauth.connected, true); assert.equal(c.oauth.account, 'user@example.com'); }
+    assert.ok(!JSON.stringify(state).includes('rt_1') && !JSON.stringify(state).includes('client-secret-456'), 'no token or secret reaches the screen');
+    const names = t.api.connectors.toolDefs().map((d) => d.name);
+    for (const n of ['gmail__search', 'gmail__read', 'gmail__draft', 'gmail__send', 'google_calendar__list', 'google_calendar__create']) assert.ok(names.includes(n), n);
+    // 같은 state 를 다시 쓰면 거절된다
+    const again = await rawRequest(t.api, 'GET', `/api/personal/oauth/callback?state=${encodeURIComponent(to.searchParams.get('state'))}&code=code_2`);
+    assert.match(again.body, /만료/);
+    // 끊으면 토큰 파일이 사라지고 도구도 사라진다
+    await request(t.api, 'POST', '/api/personal/oauth/gmail/disconnect', { body: {} });
+    assert.ok(!fs.existsSync(f)); assert.ok(!t.api.connectors.toolDefs().some((d) => d.name.startsWith('gmail__')));
+  } finally { t.close(); delete process.env.PERSONAL_GOOGLE_BASE; await g.close(); }
+});
+
+test('Gmail and Calendar tools: reading runs at once, sending and creating wait for approval, an expired token is refreshed', async () => {
+  const g = await fakeGoogle(); process.env.PERSONAL_GOOGLE_BASE = g.base;
+  const t = make({ script: [use('gmail__search', { query: 'is:unread' }), use('gmail__read', { id: 'm1' }), use('google_calendar__list', {}),
+    use('gmail__send', { to: ['alice@example.com'], body: '확인했습니다.', replyTo: 'm1' }, 'toolu_send'), use('google_calendar__create', { title: '후속 회의', start: '2027-02-03T14:00', end: '2027-02-03T15:00' }, 'toolu_cal'), text('처리했습니다.')] });
+  try {
+    for (const id of ['gmail', 'google_calendar']) await request(t.api, 'POST', `/api/personal/connectors/${id}`, { body: { enabled: true } });
+    await googleSignIn(t);
+    const f = path.join(t.dataDir, 'connectors/gmail/oauth.json'), tok = JSON.parse(fs.readFileSync(f, 'utf8'));
+    fs.writeFileSync(f, JSON.stringify({ ...tok, expires_at: Date.now() - 1000 }));                 // 만료된 것으로 만든다
+    const r = await t.api.engine.send('main', '안 읽은 메일 보고 답장하고 후속 회의 잡아 줘');
+    await until(() => (t.api.store.load('main').pending || {}).toolUseId === 'toolu_send', 8000);
+    assert.ok(g.seen.some((x) => x.path === '/token' && new URLSearchParams(x.body).get('grant_type') === 'refresh_token'), 'refreshed');
+    assert.ok(!g.seen.some((x) => x.path.endsWith('/messages/send')), 'nothing is sent before approval');
+    assert.match(t.api.store.load('main').pending.preview, /alice@example\.com/);
+    t.api.engine.approve('main', 'toolu_send', true);
+    await until(() => (t.api.store.load('main').pending || {}).toolUseId === 'toolu_cal', 8000);
+    t.api.engine.approve('main', 'toolu_cal', true);
+    await r.done;
+    const sent = g.seen.find((x) => x.path.endsWith('/messages/send')), mail = Buffer.from(JSON.parse(sent.body).raw, 'base64url').toString('utf8');
+    assert.match(mail, /^To: alice@example\.com/m); assert.match(mail, /^In-Reply-To: <abc@example\.com>/m); assert.match(mail, /^Subject: =\?UTF-8\?B\?/m);
+    assert.equal(JSON.parse(sent.body).threadId, 't1');
+    const ev = JSON.parse(g.seen.find((x) => x.path.endsWith('/events') && x.method === 'POST').body);
+    assert.equal(ev.summary, '후속 회의'); assert.equal(ev.start.dateTime, '2027-02-03T14:00:00'); assert.ok(ev.start.timeZone);
+    const facts = await t.api.brief._facts();                                                         // 아침 브리핑도 일정 · 메일을 본다
+    assert.equal(facts.calendar[0].title, '주간 회의'); assert.equal(facts.unreadMail[0].subject, '회의 자료');
+    const results = t.api.store.load('main').messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result').map((b) => JSON.stringify(b.content));
+    assert.ok(results.some((x) => x.includes('회의 자료')) && results.some((x) => x.includes('plan.pdf')) && results.some((x) => x.includes('주간 회의')));
+  } finally { t.close(); delete process.env.PERSONAL_GOOGLE_BASE; await g.close(); }
 });
 
 test('every model call is counted, and usage adds up by day, model and session', async () => {
@@ -474,5 +575,19 @@ test('a long conversation is summarised by deepagents, and the next turn continu
   const next = calls[before];
   assert.equal(next.summary, false); assert.match(next.text, /SUMMARY: they talked/); assert.ok(!next.text.includes('question-0 '));   // 다음 턴도 요약에서 이어 간다
   assert.equal(t.api.store.usage(0).filter((u) => u.session === 'main').length, calls.length);   // 요약 호출도 사용량에 잡힌다
+  t.close();
+});
+
+test('the work panel data: plan and scratch files of a session, and one file can be read or downloaded', async () => {
+  const t = make({ script: [use('write_todos', { todos: [{ content: '목차 잡기', status: 'completed' }, { content: '초안 쓰기', status: 'in_progress' }] }), use('write_file', { file_path: '/draft.md', content: '# 초안\n본문' }), text('시작했습니다.')] });
+  await (await t.api.engine.send('main', '보고서 시작')).done;
+  const w = (await request(t.api, 'GET', '/api/personal/sessions/main')).json.session.work;
+  assert.deepEqual(w.todos.map((x) => x.status), ['completed', 'in_progress']);
+  assert.equal(w.files[0].path, '/draft.md'); assert.ok(w.files[0].size > 5);
+  const f = (await request(t.api, 'GET', '/api/personal/sessions/main/files?path=' + encodeURIComponent('/draft.md'))).json;
+  assert.match(f.content, /# 초안/);
+  assert.equal((await request(t.api, 'GET', '/api/personal/sessions/main/files?path=' + encodeURIComponent('/../secrets.json'))).code, 404);
+  const dl = await rawRequest(t.api, 'GET', '/api/personal/sessions/main/files?download=1&path=' + encodeURIComponent('/draft.md'));
+  assert.match(dl.headers['content-disposition'], /attachment/); assert.match(dl.body, /본문/);
   t.close();
 });

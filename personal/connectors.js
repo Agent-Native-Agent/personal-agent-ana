@@ -3,6 +3,7 @@
 // 연결의 모양은 docs/personal-agent/PRD.md 5장.
 const fs = require('node:fs');
 const path = require('node:path');
+const { createOauth } = require('./oauth');
 
 const NAME_RE = /^[a-z][a-z0-9_]{0,30}$/;
 
@@ -47,6 +48,18 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
   }
   for (const c of extra) all.set(c.id, validate(c, c.id));   // 테스트가 넣는 연결
 
+  // OAuth 로그인이 필요한 커넥터: 로그인 · 클라이언트 키는 auth.from 이 가리키는 커넥터의 것을 함께 쓸 수 있다(Calendar → Gmail).
+  const oauthCore = createOauth({ dataDir, store });
+  const isOauth = (c) => !!(c.auth && c.auth.type === 'oauth2' && c.auth.provider === 'google' && !c.planned);
+  const authOwner = (c) => (isOauth(c) && c.auth.from && all.has(c.auth.from) ? c.auth.from : c.id);
+  const scopesOf = (ownerId) => [...new Set([...all.values()].filter((c) => isOauth(c) && authOwner(c) === ownerId).flatMap((c) => c.auth.scopes || []))];
+  const ready = (c) => !isOauth(c) || oauthCore.status(authOwner(c)).connected;   // 로그인 전에는 도구를 모델에 주지 않는다
+  const oauth = {
+    start(id, redirect) { const c = all.get(id); if (!c || !isOauth(c)) return null; const owner = authOwner(c); return oauthCore.start(owner, scopesOf(owner), redirect); },
+    finish: (state, code) => oauthCore.finish(state, code),
+    disconnect(id) { const c = all.get(id); return c && isOauth(c) ? oauthCore.disconnect(authOwner(c)) : false; },
+  };
+
   // 연결마다 자기 폴더만 본다: ANA_DATA_DIR/connectors/<id>/
   function ctxFor(id) {
     const d = path.join(dataDir, 'connectors', id);
@@ -57,6 +70,7 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
       config: { ...(((store.settings().connectors || {})[id] || {}).config || {}) },   // 비밀이 아닌 설정 값
       // System › Settings 에 등록한 키·토큰. 이 연결의 것(<id>.<이름>)만 읽는다.
       secret(name) { const k = store.keys()[`${id}.${name}`]; return k ? k.value : ''; },
+      token: () => { const c = all.get(id); if (!c || !isOauth(c)) throw new Error(`connector ${id} has no OAuth sign-in`); return oauthCore.accessToken(authOwner(c)); },
       readJson(name, fallback) { try { return JSON.parse(fs.readFileSync(f(name), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } },
       writeJson(name, value) { const tmp = `${f(name)}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(value, null, 1), { mode: 0o600 }); fs.renameSync(tmp, f(name)); },
     };
@@ -87,7 +101,7 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
 
   // 화면용 목록 — 설정 값·비밀은 내보내지 않는다.
   const list = () => [...all.values()].map((c) => ({ id: c.id, name: c.name, description: c.description, version: c.version || '',
-    local: !!c.local, planned: !!c.planned, ...stateOf(c), server: (c.serverTools || []).map((t) => t.name),
+    local: !!c.local, planned: !!c.planned, ...stateOf(c), ...(isOauth(c) ? { oauth: { ...oauthCore.status(authOwner(c)), owner: authOwner(c), provider: c.auth.provider || '' } } : {}), server: (c.serverTools || []).map((t) => t.name),
     config: (c.config || []).filter((f) => f.type !== 'secret').map((f) => ({ key: f.key, label: f.label || f.key, type: f.type || 'text', value: (((store.settings().connectors || {})[c.id] || {}).config || {})[f.key] || '' })),
     tools: c.tools.map((t) => ({ name: t.name, access: t.access, description: t.description })) }));
 
@@ -95,16 +109,16 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
   function toolDefs() {
     const out = [];
     for (const c of all.values()) {
-      if (!stateOf(c).enabled) continue;
+      if (!stateOf(c).enabled || !ready(c)) continue;
       for (const t of c.tools) out.push({ name: `${c.id}__${t.name}`, description: `[${c.name}] ${t.description}`, input_schema: t.input });
     }
     return out;
   }
   // 모델 서버가 실행하는 도구(예: 웹 검색) — 켜진 연결의 것만
-  const serverTools = () => [...all.values()].filter((c) => stateOf(c).enabled).flatMap((c) => c.serverTools || []);
+  const serverTools = () => [...all.values()].filter((c) => stateOf(c).enabled && ready(c)).flatMap((c) => c.serverTools || []);
   function find(fullName) {
     const i = String(fullName).indexOf('__'); if (i < 0) return null;
-    const c = all.get(fullName.slice(0, i)); if (!c || !stateOf(c).enabled) return null;
+    const c = all.get(fullName.slice(0, i)); if (!c || !stateOf(c).enabled || !ready(c)) return null;
     const tool = c.tools.find((t) => t.name === fullName.slice(i + 2)); if (!tool) return null;
     return { connector: c, tool, needsApproval: tool.access === 'write' && !stateOf(c).autoApprove };
   }
@@ -118,7 +132,10 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
     return JSON.stringify(input, null, 1).slice(0, 600);
   };
 
-  return { list, toolDefs, serverTools, find, run, preview, setState, secretFields, has: (id) => all.has(id) };
+  // 서버 안에서 쓰는 읽기 호출(아침 브리핑) — 켜져 있고 로그인된 커넥터의 읽기 도구만.
+  async function read(fullName, input) { const f = find(fullName); if (!f || f.tool.access !== 'read') return null; return run(f, input); }
+
+  return { list, toolDefs, serverTools, find, run, read, preview, setState, secretFields, oauth, has: (id) => all.has(id) };
 }
 
 module.exports = { createConnectors, checkInput };
