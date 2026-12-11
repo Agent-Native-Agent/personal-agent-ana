@@ -106,8 +106,9 @@
       <div class="ps-tiles">
         <div class="card ps-tile"><span>오늘 예상 비용</span><b>${usd(use.today.cost)}</b><small>호출 ${n(use.today.calls)}회</small></div>
         <div class="card ps-tile"><span>최근 ${use.days}일 예상 비용</span><b>${usd(t.cost)}</b><small>하루 평균 ${usd(t.cost / use.days)}</small></div>
-        <div class="card ps-tile"><span>호출</span><b>${n(t.calls)}</b><small>최근 ${use.days}일</small></div>
-        <div class="card ps-tile"><span>토큰</span><b>${compact(tokIn(t) + t.out)}</b><small>입력 ${compact(tokIn(t))} · 출력 ${compact(t.out)}</small></div>
+        <div class="card ps-tile"><span>이번 달 예상 비용</span><b>${usd(use.month.cost)}</b><small>${use.month.budgetUsd ? `한도 ${usd(use.month.budgetUsd)} 중 ${Math.round((use.month.cost / use.month.budgetUsd) * 100)}%` : '한도 없음'}</small>
+          ${use.month.budgetUsd ? `<div class="ps-meter" role="img" aria-label="이번 달 한도 사용 ${Math.round((use.month.cost / use.month.budgetUsd) * 100)}%"><i style="width:${Math.min(100, (use.month.cost / use.month.budgetUsd) * 100)}%"></i></div>` : ''}</div>
+        <div class="card ps-tile"><span>호출 · 토큰</span><b>${n(t.calls)}</b><small>토큰 ${compact(tokIn(t) + t.out)}${t.searches ? ` · 검색 ${n(t.searches)}회` : ''}</small></div>
       </div>
       <div class="card ps-card">
         <div class="ps-chart-h"><b>${byTok ? '날짜별 토큰' : '날짜별 예상 비용'}</b><span>${byTok ? '' : `가장 많은 날 ${usd(max)}`}</span></div>
@@ -120,9 +121,15 @@
       </div>
       ${t.calls ? `<div class="sec-head"><h2>모델별</h2></div><div class="card ps-card ps-table"><table>${head('모델')}<tbody>${use.byModel.map((x) => row(x.model, x)).join('')}</tbody></table></div>
       <div class="sec-head"><h2>세션별</h2></div><div class="card ps-card ps-table"><table>${head('세션')}<tbody>${use.bySession.map((x) => row(x.title, x)).join('')}</tbody></table></div>` : ''}
-      <p class="ps-help">비용은 토큰 수에 공개 단가를 곱한 <b>예상값</b>입니다(캐시 쓰기는 입력 단가의 1.25배로 계산). 실제 청구액과 잔액은 Claude Console 에서 확인하세요. 대화 내용은 기록하지 않고 토큰 수만 남깁니다. ANA 코딩 채팅(구독)의 사용량은 여기에 들어가지 않습니다.</p>`;
+      <form class="card ps-card ps-budget" data-f="budget"><label class="ps-field"><span>월 예산 한도 (USD) <em>— 이번 달 예상 비용이 한도에 닿으면 개인 에이전트가 멈춥니다. 0 은 한도 없음.</em></span>
+        <span class="ps-inline"><input name="budgetUsd" type="number" min="0" step="1" inputmode="decimal" value="${use.month.budgetUsd || 0}"><button class="ib-btn pri">저장</button></span></label></form>
+      <p class="ps-help">비용은 토큰 수에 공개 단가를 곱한 <b>예상값</b>입니다(캐시 쓰기는 입력 단가의 1.25배, 웹 검색은 1회 $0.01 로 계산). 실제 청구액과 잔액은 Claude Console 에서 확인하세요. 대화 내용은 기록하지 않고 토큰 수만 남깁니다. ANA 코딩 채팅(구독)의 사용량은 여기에 들어가지 않습니다.</p>`;
   }
   async function loadUsage() { try { use = await call('GET', `/usage?days=${days}`); } catch (e) { usage.innerHTML = `<div class="card ps-card">${esc(e.message)}</div>`; return; } renderUsage(); }
+  usage.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await call('POST', '/settings', { budgetUsd: Number(new FormData(e.target).get('budgetUsd')) }); say('예산 한도를 저장했습니다.'); loadUsage(); } catch (x) { say(x.message); }
+  });
   usage.addEventListener('change', (e) => { if (e.target.classList.contains('ps-range')) { days = Number(e.target.value); localStorage.setItem('pa-usage-days', days); loadUsage(); } });
   usage.addEventListener('click', (e) => { if (e.target.closest('[data-a="refresh"]')) loadUsage(); });
   // 막대 위 설명: 마우스를 올리거나 키보드로 옮겨 가면 그 날의 값

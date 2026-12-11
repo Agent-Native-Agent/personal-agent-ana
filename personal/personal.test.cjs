@@ -24,7 +24,7 @@ function make({ script, extra = [], ...opts } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-test-'));
   const provider = mockProvider({ script });
   const api = createPersonalApi({ core, root: ROOT, dataDir, providerFactory: () => provider, extraConnectors: extra, ...opts });
-  return { api, dataDir, close: () => { api.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return { api, dataDir, provider, close: () => { api.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 const until = async (fn, ms = 3000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 10)); } };
 // handle() 를 가짜 요청으로 부른다.
@@ -187,5 +187,96 @@ test('every model call is counted, and usage adds up by day, model and session',
   assert.equal(u.byModel.find((m) => m.model === 'mock').unpriced, 1);
   assert.equal(u.bySession[0].title, '메인');
   assert.ok(!fs.readFileSync(path.join(t.dataDir, 'personal/usage.jsonl'), 'utf8').includes('one'));   // 내용은 적지 않는다
+  t.close();
+});
+
+test('attachments: only images, PDF and text; stored by reference and sent to the model as content', async () => {
+  const t = make({ script: [text('seen')] });
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(40)]);
+  const up = (name, mime, buf) => request(t.api, 'POST', '/api/personal/attachments', { body: { name, mime, data: buf.toString('base64') } });
+  assert.equal((await up('a.png', 'image/png', Buffer.from('not a png at all'))).code, 400);          // 이름만 이미지
+  assert.equal((await up('a.exe', 'application/octet-stream', Buffer.from('MZ\u0000\u0000'))).code, 415);
+  const img = (await up('shot.png', 'image/png', png)).json.attachment;
+  const txt = (await up('memo.md', 'text/markdown', Buffer.from('# hello memo'))).json.attachment;
+  assert.equal(img.kind, 'image'); assert.equal(txt.kind, 'text');
+  const r = await request(t.api, 'POST', '/api/personal/sessions/main/messages', { body: { text: 'look', attachments: [img.id, txt.id, 'att_000000000000', '../../etc/passwd'] } });
+  assert.equal(r.code, 202);
+  await until(() => !t.api.engine.busy('main'));
+  const sent = t.provider.calls[0].messages[0].content;
+  assert.deepEqual(sent.map((b) => b.type), ['image', 'text', 'text']);                                // 없는 첨부·이상한 id 는 빠진다
+  assert.equal(sent[0].source.media_type, 'image/png');
+  assert.ok(sent[1].text.includes('# hello memo'));
+  const saved = fs.readFileSync(path.join(t.dataDir, 'personal/sessions/main.json'), 'utf8');
+  assert.ok(!saved.includes(png.toString('base64')));                                                  // 대화 파일에는 가리키는 id 만
+  const v = (await request(t.api, 'GET', '/api/personal/sessions/main')).json.session;
+  assert.deepEqual(v.items[0].files.map((f) => f.name), ['shot.png', 'memo.md']);
+  assert.equal((await request(t.api, 'GET', '/api/personal/attachments/..%2Fsecrets.json')).code, 404);
+  t.close();
+});
+
+test('web search: the server tool is offered when on, a paused turn resumes, sources and searches are kept', async () => {
+  const search = [
+    { type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'example news' } },
+    { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [{ type: 'web_search_result', url: 'https://example.com/a', title: 'A', encrypted_content: 'x' }] },
+  ];
+  const answer = [{ type: 'text', text: 'It says ' }, { type: 'text', text: 'hello', citations: [{ type: 'web_search_result_location', url: 'https://example.com/a', title: 'A', cited_text: 'hello' }, { type: 'web_search_result_location', url: 'javascript:alert(1)', title: 'bad' }] }, { type: 'text', text: '.' }];
+  const t = make({ script: [search, answer] });
+  const orig = t.provider.stream.bind(t.provider); let n = 0;
+  t.provider.stream = async (a) => { const m = await orig(a); if (n++ === 0) { m.stop_reason = 'pause_turn'; m.usage.server_tool_use = { web_search_requests: 1 }; } return m; };
+  await (await t.api.engine.send('main', 'news?')).done;
+  assert.ok(t.provider.calls[0].tools.some((x) => x.type === 'web_search_20260318'));
+  assert.equal(t.provider.calls.length, 2);                                                            // 멈춘 턴을 이어서 한 번 더
+  assert.equal(t.provider.calls[1].messages.at(-1).role, 'assistant');
+  const items = (await request(t.api, 'GET', '/api/personal/sessions/main')).json.session.items;
+  const tool = items.find((i) => i.t === 'tool'), agent = items.find((i) => i.t === 'agent');
+  assert.deepEqual([tool.label, tool.detail, tool.status], ['웹 검색', 'example news', 'done']);
+  assert.equal(agent.text, 'It says hello.');                                                          // 조각난 글은 한 말풍선
+  assert.deepEqual(agent.sources.map((x) => x.url), ['https://example.com/a', 'javascript:alert(1)']); // 걸러 내는 것은 화면(http 만 링크)
+  assert.equal((await request(t.api, 'GET', '/api/personal/usage')).json.total.searches, 1);
+  // 인용 표시가 없는 답에는 검색 결과의 주소를 '찾아본 곳'으로 붙인다
+  const s2 = t.api.store.load('main'); s2.messages.push({ role: 'assistant', at: new Date().toISOString(), content: [...search, { type: 'text', text: 'plain' }] }); t.api.store.save(s2);
+  const plain = (await request(t.api, 'GET', '/api/personal/sessions/main')).json.session.items.at(-1);
+  assert.deepEqual([plain.looked, plain.sources[0].url], [true, 'https://example.com/a']);
+  s2.messages.pop(); t.api.store.save(s2);
+  await request(t.api, 'POST', '/api/personal/connectors/search', { body: { enabled: false } });
+  await (await t.api.engine.send('main', 'again')).done;
+  assert.ok(!t.provider.calls.at(-1).tools.some((x) => x.type === 'web_search_20260318'));
+  t.close();
+});
+
+test('files connector: stays inside the chosen folders, refuses keys, never overwrites', async () => {
+  const files = require('../connectors/files/connector.js');
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pa-files-')));
+  const root = path.join(base, 'allowed'), out = path.join(base, 'outside');
+  fs.mkdirSync(root); fs.mkdirSync(out);
+  fs.writeFileSync(path.join(root, 'plan.md'), 'the launch plan mentions Alice'); fs.writeFileSync(path.join(root, '.env'), 'TOKEN=fake'); fs.writeFileSync(path.join(root, 'id_rsa'), 'fake');
+  fs.writeFileSync(path.join(out, 'secret.txt'), 'outside'); fs.symlinkSync(path.join(out, 'secret.txt'), path.join(root, 'link.txt'));
+  const ctx = { config: { roots: root } }, tool = (n) => files.tools.find((x) => x.name === n);
+  assert.equal((await tool('read').run(ctx, { path: 'plan.md' })).text, 'the launch plan mentions Alice');
+  for (const p of ['../outside/secret.txt', path.join(out, 'secret.txt'), 'link.txt', '.env', 'id_rsa']) await assert.rejects(tool('read').run(ctx, { path: p }), (e) => e.userFacing === true, p);
+  const found = await tool('search').run(ctx, { query: 'alice' });
+  assert.deepEqual(found.hits.map((h) => path.basename(h.file)), ['plan.md']);
+  assert.equal((await tool('search').run(ctx, { query: 'outside' })).hits.length, 0);                  // 링크를 따라 나가지 않는다
+  await tool('write').run(ctx, { path: 'new.txt', content: 'hi' });
+  await assert.rejects(tool('write').run(ctx, { path: 'new.txt', content: 'again' }), /already exists/);
+  await assert.rejects(tool('write').run(ctx, { path: '../outside/x.txt', content: 'x' }), /outside/);
+  await assert.rejects(tool('list').run({ config: {} }, { path: '.' }), /No folder/);
+  // 꺼진 채로 시작하고, 쓰기는 승인을 거친다
+  const t = make();
+  const c = (await request(t.api, 'GET', '/api/personal/state')).json.connectors.find((x) => x.id === 'files');
+  assert.deepEqual([c.enabled, c.autoApprove, c.config[0].key], [false, false, 'roots']);
+  t.close(); fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('monthly budget stops the agent before it calls the model', async () => {
+  const t = make({ script: [text('never')] });
+  assert.equal((await request(t.api, 'POST', '/api/personal/settings', { body: { budgetUsd: -1 } })).code, 400);
+  await request(t.api, 'POST', '/api/personal/settings', { body: { budgetUsd: 5 } });
+  t.api.store.addUsage({ at: new Date().toISOString(), session: 'main', model: 'claude-opus-5-5', in: 2_000_000, out: 0 });   // $8
+  await (await t.api.engine.send('main', 'hello')).done;
+  assert.equal(t.provider.calls.length, 0);
+  const items = (await request(t.api, 'GET', '/api/personal/sessions/main')).json.session.items;
+  assert.match(items.at(-1).text, /예산 한도/);
+  assert.equal((await request(t.api, 'GET', '/api/personal/usage')).json.month.budgetUsd, 5);
   t.close();
 });

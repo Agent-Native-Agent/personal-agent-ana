@@ -29,7 +29,7 @@ function createStore({ dataDir }) {
   }
 
   // ---- 설정 ----
-  const DEFAULTS = { model: 'claude-opus-5-5', effort: 'medium', agentName: '타이리', about: '', connectors: {} };
+  const DEFAULTS = { model: 'claude-opus-5-5', effort: 'medium', agentName: '타이리', about: '', budgetUsd: 0, connectors: {} };
   const settings = () => ({ ...DEFAULTS, ...read('settings.json', {}) });
   const saveSettings = (patch) => { const s = { ...settings(), ...patch }; write('settings.json', s); return s; };
   const secrets = () => read('secrets.json', {});
@@ -70,6 +70,21 @@ function createStore({ dataDir }) {
     write('memory.json', { items: next }); return true;
   }
 
+  // ---- 첨부: 원본은 attachments/<id>, 설명은 attachments/<id>.json ----
+  const attDir = path.join(dir, 'attachments');
+  fs.mkdirSync(attDir, { recursive: true, mode: 0o700 });
+  const attOk = (id) => /^att_[a-f0-9]{12}$/.test(String(id));
+  function addAttachment({ name, mime, kind, buf }) {
+    const id = newId('att');
+    fs.writeFileSync(path.join(attDir, id), buf, { mode: 0o600 });
+    const meta = { id, name: String(name || 'file').replace(/[\\/\r\n]/g, '_').slice(0, 120), mime, kind, size: buf.length, at: new Date().toISOString() };
+    fs.writeFileSync(path.join(attDir, `${id}.json`), JSON.stringify(meta), { mode: 0o600 });
+    return meta;
+  }
+  function attachment(id) { if (!attOk(id)) return null; try { return JSON.parse(fs.readFileSync(path.join(attDir, `${id}.json`), 'utf8')); } catch { return null; } }
+  function attachmentData(id) { return attOk(id) ? fs.readFileSync(path.join(attDir, id)) : null; }
+  function removeAttachment(id) { if (!attOk(id)) return; fs.rmSync(path.join(attDir, id), { force: true }); fs.rmSync(path.join(attDir, `${id}.json`), { force: true }); }
+
   // ---- 세션 ----
   const cache = new Map();
   const sessFile = (id) => path.join('sessions', `${id}.json`);
@@ -96,17 +111,18 @@ function createStore({ dataDir }) {
       const s = load(f.slice(0, -5)); if (!s) continue;
       const last = [...s.messages].reverse().find((m) => m.role !== 'notice');
       out.push({ id: s.id, title: s.title, mission: s.mission, createdBy: s.createdBy, createdAt: s.createdAt, updatedAt: s.updatedAt,
-        main: s.id === MAIN, count: s.messages.filter((m) => m.role === 'user' && typeof m.content === 'string').length,
+        main: s.id === MAIN, count: s.messages.filter((m) => m.role === 'user' && !(Array.isArray(m.content) && m.content.some((x) => x.type === 'tool_result'))).length,
         lastAt: last ? last.at : s.createdAt, waiting: !!s.pending });
     }
     return out.sort((a, b) => (b.main - a.main) || String(b.lastAt).localeCompare(String(a.lastAt)));
   }
   function remove(id) {
     if (id === MAIN || !load(id)) return false;
+    for (const m of load(id).messages) if (m.role === 'user' && Array.isArray(m.content)) for (const blk of m.content) if (blk.type === 'attachment') removeAttachment(blk.id);
     cache.delete(id); fs.rmSync(file(sessFile(id)), { force: true }); return true;
   }
 
-  return { dir, MAIN, newId, settings, saveSettings, secrets, saveSecrets, keys, setKey, removeKey, KEY_NAME, addUsage, usage, owner, saveOwner,
+  return { dir, MAIN, newId, settings, saveSettings, secrets, saveSecrets, keys, setKey, removeKey, KEY_NAME, addUsage, usage, addAttachment, attachment, attachmentData, owner, saveOwner,
     memory, addMemory, removeMemory, load, save, create, ensureMain, list, remove };
 }
 

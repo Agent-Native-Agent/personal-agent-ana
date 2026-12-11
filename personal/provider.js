@@ -24,9 +24,10 @@ const PRICES = {
   'claude-haiku-5-5': { in: 0.1, out: 0.5, cacheRead: 0.01 },
   'claude-fable-5-2': { in: 8, out: 40, cacheRead: 0.2 },
 };
+const SEARCH_USD = 0.01;   // 웹 검색 1회(1,000회에 $10)
 function costUsd(r) {
   const p = PRICES[r.model]; if (!p) return null;
-  return ((r.in || 0) * p.in + (r.cacheWrite || 0) * p.in * 1.25 + (r.cacheRead || 0) * p.cacheRead + (r.out || 0) * p.out) / 1e6;
+  return ((r.in || 0) * p.in + (r.cacheWrite || 0) * p.in * 1.25 + (r.cacheRead || 0) * p.cacheRead + (r.out || 0) * p.out) / 1e6 + (r.searches || 0) * SEARCH_USD;
 }
 const needsWorkspace = (err) => err instanceof Anthropic.BadRequestError && /workspace/i.test(String(err.message || ''));
 
@@ -66,17 +67,19 @@ function anthropicProvider({ apiKey, workspaceId } = {}) {
 // 키 없이 화면·흐름을 확인하는 가짜 공급자(PERSONAL_PROVIDER=mock, 테스트). 바깥으로 아무것도 보내지 않는다.
 function mockProvider({ script } = {}) {
   let n = 0;
+  const calls = [];   // 테스트가 모델에 무엇이 갔는지 볼 수 있게
   return {
-    id: 'mock',
+    id: 'mock', calls,
     async check() { return true; },
     async stream({ messages, tools, signal, onText }) {
+      calls.push({ messages: JSON.parse(JSON.stringify(messages)), tools });
       const step = script && script[n++];
       const last = messages[messages.length - 1];
       let content;
       if (step) content = step;
       else if (Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result')) content = [{ type: 'text', text: '처리했습니다. (연습 모드 응답)' }];
       else {
-        const text = typeof last.content === 'string' ? last.content : '';
+        const text = typeof last.content === 'string' ? last.content : (Array.isArray(last.content) ? last.content.filter((x) => x.type === 'text').map((x) => x.text).join(' ') : '');
         const add = (tools || []).find((t) => t.name === 'notes__add');
         content = add && /할\s*일|todo/i.test(text)
           ? [{ type: 'tool_use', id: `toolu_mock_${Date.now()}`, name: 'notes__add', input: { kind: 'todo', text: text.slice(0, 120) } }]

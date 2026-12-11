@@ -178,3 +178,28 @@
   .ps-add { grid-template-columns: 1fr; }
   .ps-key { flex-direction: column; align-items: stretch; }
 }
+
+/* ---- 2단계: 첨부 · 출처 · ANA 에게 넘기기 · 연결 설정 · 예산 ---- */
+.pa-handoff { height: 30px; padding: 0 11px; border-radius: var(--r-sm); border: 1px solid var(--line); background: transparent; color: var(--text-sub); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pa-handoff:hover { color: var(--text); border-color: var(--acc); }
+.pa-clip { flex: 0 0 auto; align-self: flex-end; font-size: 20px; }
+.pa-clip:disabled { opacity: .4; }
+.pa-atts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 0; }
+.pa-atts[hidden] { display: none; }
+.pa-att { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 6px 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pa-att.up { opacity: .7; }
+.pa-att button { border: 0; background: transparent; color: var(--text-weak); font-size: 15px; cursor: pointer; padding: 0 4px; }
+.pa-files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.pa-files img { display: block; max-width: 220px; max-height: 160px; border-radius: var(--r-sm); object-fit: cover; }
+.pa-file { display: inline-block; padding: 5px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; font-size: 12.5px; text-decoration: none; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-sources { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 12px; }
+.pa-sources span { color: var(--text-weak); }
+.pa-sources a { padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-sub); text-decoration: none; }
+.pa-sources a:hover { color: var(--text); text-decoration: underline; }
+.pa-conn-cfg { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12.5px; color: var(--text-sub); }
+.pa-conn-cfg textarea { font: 12.5px ui-monospace, Menlo, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; resize: vertical; width: 100%; box-sizing: border-box; }
+.ps-meter { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 6px; }
+.ps-meter i { display: block; height: 100%; background: var(--acc); border-radius: 3px; }
+.ps-inline { display: flex; gap: 8px; align-items: center; }
+.ps-inline input { width: 140px; }
+@media (max-width: 768px) { .pa-handoff { padding: 0 8px; font-size: 12px; } }

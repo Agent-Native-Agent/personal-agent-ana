@@ -4,7 +4,7 @@
 
 - **The Work tab is the chat.** Sessions on the left (one *main* session, plus any you or the agent open for a topic or mission), the conversation on the right. Every session shares the same memory, tools and permissions.
 - **The ANA coding chat is one button away** (bottom right). It is the coding agent in tmux that grows this app — ask it to add a connector or a feature the personal agent lacks.
-- **Connectors plug in.** Each is a folder under `connectors/` that declares its tools. Included now: notes & todos (local) and web page reading. Tools that change something outside wait for your approval.
+- **Connectors plug in.** Each is a folder under `connectors/` that declares its tools. Included now: notes & todos (local), web search, web page reading, and files in folders you choose. You can attach images, PDFs and text files, see sources under searched answers, watch usage and set a monthly budget in System › Usage, and hand a conversation to the ANA coding chat with one button. Tools that change something outside wait for your approval.
 
 ```sh
 git clone https://github.com/Agent-Native-Agent/personal-agent-ana ~/ana/personal-agent-ana

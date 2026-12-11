@@ -77,23 +77,49 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     for (const m of s.messages) {
       if (m.role === 'notice') items.push({ t: 'notice', text: m.text, kind: m.kind || 'info', at: m.at });
       else if (m.role === 'user' && typeof m.content === 'string') items.push({ t: 'user', text: m.content, at: m.at, from: m.from || 'user' });
-      else if (m.role === 'user') {
+      else if (m.role === 'user' && m.content.some((b) => b.type === 'tool_result')) {
         for (const b of m.content) if (b.type === 'tool_result' && tools.has(b.tool_use_id)) tools.get(b.tool_use_id).status = b.is_error ? 'error' : 'done';
+      } else if (m.role === 'user') {     // 첨부가 달린 말
+        items.push({ t: 'user', at: m.at, from: m.from || 'user', text: m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n'),
+          files: m.content.filter((b) => b.type === 'attachment').map((b) => ({ id: b.id, name: b.name, kind: b.kind })) });
       } else if (m.role === 'assistant') {
+        // 출처가 붙은 답은 글 블록이 여러 조각으로 온다 — 도구가 끼어들기 전까지는 한 말풍선으로 잇는다.
+        let cur = null;
+        const looked = [];     // 검색 결과로 받은 주소(인용 표시가 없는 답에서 '찾아본 곳'으로 보여 준다)
+        const flush = () => {
+          if (cur && cur.text.trim()) { if (!cur.sources.length && looked.length) { cur.sources = looked.slice(0, 5); cur.looked = true; } items.push(cur); }
+          cur = null;
+        };
         for (const b of m.content || []) {
-          if (b.type === 'text' && b.text.trim()) items.push({ t: 'agent', text: b.text, at: m.at });
-          else if (b.type === 'tool_use') {
+          if (b.type === 'text') {
+            cur = cur || { t: 'agent', text: '', at: m.at, sources: [] };
+            cur.text += b.text;
+            for (const c of b.citations || []) if (c.url && !cur.sources.some((x) => x.url === c.url) && cur.sources.length < 12) cur.sources.push({ url: c.url, title: String(c.title || c.url).slice(0, 120) });
+          } else if (b.type === 'tool_use') {
+            flush();
             const it = { t: 'tool', id: b.id, name: b.name, label: labels[b.name] || b.name, status: 'running', at: m.at };
             if (b.name === 'sessions__create' && b.input && b.input.title) it.detail = String(b.input.title).slice(0, 80);
             tools.set(b.id, it); items.push(it);
+          } else if (b.type === 'server_tool_use' && b.name === 'web_search') {
+            flush();
+            const it = { t: 'tool', id: b.id, name: b.name, label: '웹 검색', detail: String((b.input && b.input.query) || '').slice(0, 100), status: 'running', at: m.at };
+            tools.set(b.id, it); items.push(it);
+          } else if (b.type === 'web_search_tool_result' && tools.has(b.tool_use_id)) {
+            tools.get(b.tool_use_id).status = Array.isArray(b.content) ? 'done' : 'error';     // 성공이면 목록, 실패면 오류 객체
+          }
+          if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
+            for (const r of b.content) if (r && r.url && !looked.some((x) => x.url === r.url)) looked.push({ url: r.url, title: String(r.title || r.url).slice(0, 120) });
           }
         }
+        flush();
       }
     }
+    // 서버 쪽 도구는 응답이 끝나면 더 돌지 않는다 — 결과 블록이 없어도 '도는 중'으로 남기지 않는다.
+    if (!engine.busy(s.id)) for (const it of tools.values()) if (it.status === 'running' && it.name === 'web_search') it.status = 'done';
     return { id: s.id, title: s.title, mission: s.mission, createdBy: s.createdBy, main: s.id === store.MAIN, busy: engine.busy(s.id), pending: s.pending, items };
   }
   const sessions = () => store.list().map((x) => ({ ...x, busy: engine.busy(x.id) }));
-  const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about }; };
+  const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0 }; };
   const hasTyri = fs.existsSync(path.join(__dirname, 'tyri', 'neutral.png'));
 
   function serveStatic(req, res, p) {
@@ -119,7 +145,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     let body = null;
     if (method === 'POST' || method === 'DELETE') {
       if (!csrfOk(req)) return json(403, { error: 'forbidden (origin/content-type)' });
-      body = await jsonBody(req, res, 200_000); if (!body) return true;
+      body = await jsonBody(req, res, a === 'attachments' ? 12_000_000 : 200_000); if (!body) return true;   // 첨부는 base64 로 온다(파일당 8MB)
     }
 
     if (a === 'state' && method === 'GET') return json(200, { owner: own.email, model: modelState(), settings: publicSettings(), models: MODELS, efforts: EFFORTS,
@@ -157,6 +183,35 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     }
     if (a === 'setup' && method === 'DELETE') { const k = store.secrets().keys; store.saveSecrets(k ? { keys: k } : {}); provider = null; return json(200, { ok: true, model: modelState() }); }
 
+    // 첨부 올리기: 이미지·PDF·텍스트만. 내용은 주인만 다시 받을 수 있다.
+    if (a === 'attachments' && !b && method === 'POST') {
+      const mime = String(body.mime || '').toLowerCase().split(';')[0].trim(), name = String(body.name || 'file');
+      let buf; try { buf = Buffer.from(String(body.data || ''), 'base64'); } catch { buf = null; }
+      if (!buf || !buf.length) return json(400, { error: '빈 파일입니다.' });
+      if (buf.length > 8_000_000) return json(413, { error: '파일이 너무 큽니다(파일당 8MB 까지).' });
+      const head = buf.subarray(0, 12), hex = head.toString('hex');
+      const image = { 'image/png': hex.startsWith('89504e47'), 'image/jpeg': hex.startsWith('ffd8ff'), 'image/gif': head.toString('latin1').startsWith('GIF8'), 'image/webp': head.toString('latin1', 8, 12) === 'WEBP' };
+      let kind = '';
+      if (mime in image) { if (!image[mime]) return json(400, { error: '이미지 파일이 아닙니다.' }); kind = 'image'; }
+      else if (mime === 'application/pdf') { if (!head.toString('latin1').startsWith('%PDF')) return json(400, { error: 'PDF 파일이 아닙니다.' }); kind = 'pdf'; }
+      else if (/^text\//.test(mime) || /^application\/(json|xml|x-yaml|yaml|csv)$/.test(mime) || /\.(txt|md|csv|json|ya?ml|xml|log|js|ts|py|html|css|sql|sh)$/i.test(name)) {
+        if (buf.subarray(0, 8000).includes(0)) return json(400, { error: '텍스트 파일이 아닙니다.' });
+        if (buf.length > 400_000) return json(413, { error: '텍스트 파일은 400KB 까지 붙일 수 있습니다. 나눠서 붙여 주세요.' });
+        kind = 'text';
+      } else return json(415, { error: '이미지(PNG·JPEG·GIF·WebP), PDF, 텍스트 파일만 붙일 수 있습니다.' });
+      const meta = store.addAttachment({ name, mime: kind === 'text' ? 'text/plain' : mime, kind, buf });
+      return json(200, { ok: true, attachment: { id: meta.id, name: meta.name, kind: meta.kind, size: meta.size } });
+    }
+    if (a === 'attachments' && b && method === 'GET') {
+      const meta = store.attachment(b);
+      if (!meta) return json(404, { error: 'not found' });
+      const inline = meta.kind === 'image';
+      res.writeHead(200, { 'content-type': inline ? meta.mime : 'application/octet-stream', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=3600',
+        'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(meta.name)}`, 'content-security-policy': "default-src 'none'" });
+      res.end(store.attachmentData(b));
+      return true;
+    }
+
     // 키·토큰 등록부. 값은 받기만 하고 내보내지 않는다(끝 4자와 저장 시각만).
     if (a === 'keys') {
       const listKeys = () => {
@@ -180,8 +235,8 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 14));
       const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (days - 1));
       const rows = store.usage(start.getTime());
-      const zero = () => ({ calls: 0, in: 0, out: 0, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 0 });
-      const add = (t, r) => { const c = costUsd(r); t.calls++; t.in += r.in || 0; t.out += r.out || 0; t.cacheRead += r.cacheRead || 0; t.cacheWrite += r.cacheWrite || 0; if (c === null) t.unpriced++; else t.cost += c; return t; };
+      const zero = () => ({ calls: 0, in: 0, out: 0, cacheRead: 0, cacheWrite: 0, searches: 0, cost: 0, unpriced: 0 });
+      const add = (t, r) => { const c = costUsd(r); t.calls++; t.in += r.in || 0; t.out += r.out || 0; t.cacheRead += r.cacheRead || 0; t.cacheWrite += r.cacheWrite || 0; t.searches += r.searches || 0; if (c === null) t.unpriced++; else t.cost += c; return t; };
       const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const byDay = new Map(), byModel = new Map(), bySession = new Map(), total = zero(), today = zero(), todayKey = dayKey(new Date());
       for (let i = 0; i < days; i++) { const d = new Date(start); d.setDate(d.getDate() + i); byDay.set(dayKey(d), zero()); }
@@ -192,7 +247,9 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         add(bySession.get(r.session) || bySession.set(r.session, zero()).get(r.session), r);
       }
       const title = (id) => { const x = store.load(id); return x ? x.title : '(지운 세션)'; };
-      return json(200, { days, total, today,
+      const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+      const month = store.usage(m0.getTime()).reduce((t, r) => add(t, r), zero());
+      return json(200, { days, total, today, month: { cost: month.cost, calls: month.calls, budgetUsd: store.settings().budgetUsd || 0 },
         byDay: [...byDay].map(([day, t]) => ({ day, ...t })),
         byModel: [...byModel].map(([model, t]) => ({ model, ...t })).sort((x, y) => y.cost - x.cost),
         bySession: [...bySession].map(([id, t]) => ({ id, title: title(id), ...t })).sort((x, y) => y.cost - x.cost).slice(0, 30) });
@@ -204,6 +261,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       if (EFFORTS.includes(body.effort)) patch.effort = body.effort;
       if (typeof body.agentName === 'string') patch.agentName = body.agentName.trim().slice(0, 30) || '타이리';
       if (typeof body.about === 'string') patch.about = body.about.slice(0, 4000);
+      if (body.budgetUsd !== undefined) { const v = Number(body.budgetUsd); if (!(v >= 0 && v <= 100000)) return json(400, { error: '예산은 0 이상의 숫자여야 합니다(0 = 한도 없음).' }); patch.budgetUsd = Math.round(v * 100) / 100; }
       store.saveSettings(patch);
       return json(200, { ok: true, settings: publicSettings() });
     }
@@ -234,9 +292,10 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       }
       if (c === 'messages' && method === 'POST') {
         const text = String(body.text || '').trim();
-        if (!text) return json(400, { error: 'empty' });
+        if (!text && !(Array.isArray(body.attachments) && body.attachments.length)) return json(400, { error: 'empty' });
         if (text.length > 30000) return json(413, { error: '메시지가 너무 깁니다.' });
-        const r = await engine.send(s.id, text);
+        const atts = Array.isArray(body.attachments) ? body.attachments.slice(0, 4).map(String).filter((x) => store.attachment(x)) : [];
+        const r = await engine.send(s.id, text, { attachments: atts });
         return r.ok ? json(202, { ok: true }) : json(r.code, { error: r.error === 'busy' ? '아직 앞의 답변을 쓰는 중입니다.' : r.error });
       }
       if (c === 'stop' && method === 'POST') return json(200, { ok: engine.stop(s.id) });

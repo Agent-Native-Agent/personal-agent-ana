@@ -40,11 +40,15 @@
       <header class="pa-head">
         <button class="pa-icon pa-burger" data-act="openSide" aria-label="세션 목록">☰</button>
         <div class="pa-title"><b data-el="title"></b><span data-el="mission"></span></div>
+        <button class="pa-handoff" data-act="handoff" title="이 대화를 ANA 코딩 채팅으로 넘겨, 앱을 고치거나 연결을 만들게 합니다">ANA 에게 넘기기</button>
         <button class="pa-icon" data-act="edit" title="세션 이름·미션" aria-label="세션 이름·미션">✎</button>
       </header>
       <div class="pa-msgs" data-el="msgs" aria-live="polite"></div>
       <div class="pa-approval" data-el="approval" hidden></div>
+      <div class="pa-atts" data-el="atts" hidden></div>
       <form class="pa-composer" data-el="form">
+        <button type="button" class="pa-icon pa-clip" data-act="attach" title="파일 붙이기 (이미지 · PDF · 텍스트)" aria-label="파일 붙이기">＋</button>
+        <input type="file" data-el="file" multiple hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,.md,.csv,.json,.yaml,.yml,.log">
         <textarea data-el="input" rows="1" placeholder="메시지를 입력하세요" aria-label="메시지"></textarea>
         <button type="submit" class="pa-send" data-el="send">보내기</button>
       </form>
@@ -81,9 +85,16 @@
     el('title').textContent = sess ? sess.title : '';
     el('mission').textContent = sess ? (sess.mission || (sess.main ? '평소 대화 — 무엇이든 물어보세요' : '')) : '';
   }
+  // 붙인 파일: 이미지는 작게 보여 주고, 나머지는 이름표
+  const filesHtml = (files) => (files && files.length ? `<div class="pa-files">${files.map((f) => (f.kind === 'image'
+    ? `<a href="${API}/attachments/${esc(f.id)}" target="_blank" rel="noopener"><img src="${API}/attachments/${esc(f.id)}" alt="${esc(f.name)}" loading="lazy"></a>`
+    : `<a class="pa-file" href="${API}/attachments/${esc(f.id)}" download>${f.kind === 'pdf' ? 'PDF' : 'TXT'} · ${esc(f.name)}</a>`)).join('')}</div>` : '');
+  // 출처: 웹 검색으로 답했을 때 어디서 왔는지. http(s) 주소만 링크로 만든다.
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const sourcesHtml = (src, looked) => { const ok = (src || []).filter((x) => /^https?:\/\//i.test(x.url)); return ok.length ? `<div class="pa-sources"><span>${looked ? '찾아본 곳' : '출처'}</span>${ok.map((x, i) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.title)}">${i + 1}. ${esc(host(x.url))}</a>`).join('')}</div>` : ''; };
   function itemHtml(it, isLastAgent) {
-    if (it.t === 'user') return `<div class="pa-row me"><div class="pa-bubble me${it.from === 'agent' ? ' kick' : ''}">${it.from === 'agent' ? '<span class="pa-kick">메인 에이전트가 맡긴 일</span>' : ''}${esc(it.text).replace(/\n/g, '<br>')}</div></div>`;
-    if (it.t === 'agent') return `<div class="pa-row">${isLastAgent ? tyri(64, 'pa-tyri-msg') : '<span class="pa-gap"></span>'}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)} · ${time(it.at)}</div><div class="md">${md(it.text)}</div></div></div>`;
+    if (it.t === 'user') return `<div class="pa-row me"><div class="pa-bubble me${it.from === 'agent' ? ' kick' : ''}">${it.from === 'agent' ? '<span class="pa-kick">메인 에이전트가 맡긴 일</span>' : ''}${filesHtml(it.files)}${esc(it.text).replace(/\n/g, '<br>')}</div></div>`;
+    if (it.t === 'agent') return `<div class="pa-row">${isLastAgent ? tyri(64, 'pa-tyri-msg') : '<span class="pa-gap"></span>'}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)} · ${time(it.at)}</div><div class="md">${md(it.text)}</div>${sourcesHtml(it.sources, it.looked)}</div></div>`;
     if (it.t === 'tool') return `<div class="pa-row"><span class="pa-gap"></span><div class="pa-tool ${it.status}">${it.status === 'running' ? '<i class="pa-spin"></i>' : it.status === 'error' ? '✕' : '✓'} ${esc(it.label)}${it.detail ? ` — ${esc(it.detail)}` : ''}</div></div>`;
     return `<div class="pa-notice ${esc(it.kind)}">${esc(it.text)}</div>`;
   }
@@ -111,7 +122,7 @@
   }
   function renderComposer() {
     const busy = !!(sess && sess.busy), ready = state.model.ready;
-    input.disabled = !ready; el('send').disabled = !ready;
+    input.disabled = !ready; el('send').disabled = !ready; root.querySelector('.pa-clip').disabled = !ready;
     el('send').textContent = busy ? '중단' : '보내기';
     el('send').classList.toggle('stop', busy);
   }
@@ -173,14 +184,52 @@
   async function send() {
     if (sess && sess.busy) { call('POST', `/sessions/${cur}/stop`, {}).catch((e) => say(e.message)); return; }
     const text = input.value.trim();
-    if (!text || sending) return;
+    if ((!text && !pend.length) || sending) return;
+    if (pend.some((x) => !x.id)) { say('파일을 올리는 중입니다. 잠시만요.'); return; }
     sending = true;
     try {
-      await call('POST', `/sessions/${cur}/messages`, { text });
-      input.value = ''; grow(); setMood('thinking');
+      await call('POST', `/sessions/${cur}/messages`, { text, attachments: pend.map((x) => x.id) });
+      input.value = ''; pend = []; renderAtts(); grow(); setMood('thinking');
     } catch (e) { say(e.message); }
     sending = false;
   }
+  /* ---------- 첨부 ---------- */
+  let pend = [];   // 보내기 전의 파일: { key, name, id?(올라가면 생김) }
+  function renderAtts() {
+    const box = el('atts'); box.hidden = !pend.length;
+    box.innerHTML = pend.map((x) => `<span class="pa-att${x.id ? '' : ' up'}">${x.id ? '' : '<i class="pa-spin"></i>'}${esc(x.name)}<button type="button" data-rm="${x.key}" aria-label="${esc(x.name)} 빼기">×</button></span>`).join('');
+  }
+  const toBase64 = (file) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('파일을 읽지 못했습니다.')); r.readAsDataURL(file); });
+  async function attach(files) {
+    for (const file of [...files]) {
+      if (pend.length >= 4) { say('한 번에 4개까지 붙일 수 있습니다.'); break; }
+      if (file.size > 8_000_000) { say(`${file.name}: 파일이 너무 큽니다(8MB 까지).`); continue; }
+      const item = { key: Math.random().toString(36).slice(2), name: file.name || '붙여넣은 이미지' };
+      pend.push(item); renderAtts();
+      try { item.id = (await call('POST', '/attachments', { name: item.name, mime: file.type || '', data: await toBase64(file) })).attachment.id; }
+      catch (e) { say(`${item.name}: ${e.message}`); pend = pend.filter((x) => x !== item); }
+      renderAtts();
+    }
+  }
+  el('file').addEventListener('change', (e) => { attach(e.target.files); e.target.value = ''; });
+  el('atts').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { pend = pend.filter((x) => x.key !== b.dataset.rm); renderAtts(); } });
+  input.addEventListener('paste', (e) => { const f = [...((e.clipboardData || {}).files || [])]; if (f.length) { e.preventDefault(); attach(f); } });
+  const main = root.querySelector('.pa-main') || root;
+  main.addEventListener('dragover', (e) => { if ([...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
+  main.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); attach(e.dataTransfer.files); } });
+
+  /* ---------- ANA 에게 넘기기 ---------- */
+  // 이 대화의 최근 내용을 ANA 코딩 채팅 입력칸에 옮겨 적는다. 보내는 것은 사람이 한다(고쳐 쓸 수 있게).
+  function handoff() {
+    const box = document.getElementById('input');
+    if (!box || typeof openChat !== 'function') { say('ANA 채팅을 열 수 없습니다.'); return; }
+    const recent = (sess ? sess.items : []).filter((it) => it.t === 'user' || it.t === 'agent').slice(-6)
+      .map((it) => `${it.t === 'user' ? '나' : state.settings.agentName}: ${it.text.replace(/\s+/g, ' ').slice(0, 500)}`).join('\n');
+    box.value = `개인 에이전트와 "${sess ? sess.title : ''}" 세션에서 나눈 대화를 넘깁니다. 이 내용을 보고 필요한 것을 만들거나 고쳐 주세요.\n\n[해 줄 일] \n\n[최근 대화]\n${recent || '(아직 대화 없음)'}`;
+    touched = true; openChat();
+    setTimeout(() => { if (typeof autoGrow === 'function') autoGrow(); box.focus(); const i = box.value.indexOf('[해 줄 일] ') + 8; box.setSelectionRange(i, i); }, 80);
+  }
+
   const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 180) + 'px'; };
   el('form').addEventListener('submit', (e) => { e.preventDefault(); send(); });
   input.addEventListener('input', () => { grow(); wake(); });
@@ -214,10 +263,14 @@
   function connectorsDialog() {
     open(`<h3>연결</h3><p class="pa-sub">에이전트가 쓰는 도구입니다. 모든 세션이 같은 연결과 권한을 씁니다.</p>
       <div class="pa-conns">${state.connectors.map((c) => `<div class="pa-conn"><div><b>${esc(c.name)}</b><span>${esc(c.description)}</span>
-        <small>${c.tools.map((t) => `${esc(t.name)}${t.access === 'write' ? ' ✎' : ''}`).join(' · ')}</small></div>
+        <small>${[...c.tools.map((t) => `${esc(t.name)}${t.access === 'write' ? ' ✎' : ''}`), ...(c.server || []).map((n) => `${esc(n)} (모델 쪽에서 실행)`)].join(' · ')}</small>
+        ${(c.config || []).map((f) => `<label class="pa-conn-cfg"><span>${esc(f.label)}</span><textarea rows="2" data-cfg="${esc(c.id)}" data-key="${esc(f.key)}" spellcheck="false">${esc(f.value)}</textarea></label>`).join('')}</div>
         <div class="pa-conn-sw"><label><input type="checkbox" data-conn="${esc(c.id)}" data-k="enabled"${c.enabled ? ' checked' : ''}> 켜기</label>
         ${c.tools.some((t) => t.access === 'write') ? `<label title="끄면 바꾸는 일(✎)마다 승인을 묻습니다"><input type="checkbox" data-conn="${esc(c.id)}" data-k="autoApprove"${c.autoApprove ? ' checked' : ''}> 묻지 않고 실행</label>` : ''}</div></div>`).join('')}</div>
       <p class="pa-sub">필요한 연결이 없나요? 오른쪽 아래 채팅 버튼으로 ANA 를 열어 "○○ 연결을 추가해 줘"라고 하면 만들어 붙일 수 있습니다.</p>${buttons('')}`);
+    dialog.querySelectorAll('[data-cfg]').forEach((ta) => { ta.onchange = async () => {
+      try { state.connectors = (await call('POST', `/connectors/${ta.dataset.cfg}`, { config: { [ta.dataset.key]: ta.value } })).connectors; say('저장했습니다.'); } catch (e) { say(e.message); }
+    }; });
     dialog.querySelectorAll('[data-conn]').forEach((cb) => { cb.onchange = async () => {
       try { state.connectors = (await call('POST', `/connectors/${cb.dataset.conn}`, { [cb.dataset.k]: cb.checked })).connectors; renderSide(); } catch (e) { say(e.message); cb.checked = !cb.checked; }
     }; });
@@ -256,6 +309,8 @@
     if (act === 'new') newSession();
     else if (act === 'edit') editSession();
     else if (act === 'connectors') connectorsDialog();
+    else if (act === 'attach') el('file').click();
+    else if (act === 'handoff') handoff();
     else if (act === 'settings') settingsDialog();
     else if (act === 'openSide') root.classList.add('side-open');
     else if (act === 'closeSide') closeSide();
