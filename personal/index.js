@@ -12,7 +12,7 @@ const { createBrief } = require('./brief');
 const { instructions } = require('./instructions');
 const { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, MODELS, EFFORTS } = require('./provider');
 
-const STATIC = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
+const STATIC = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp' };
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function createPersonalApi({ core, root, dataDir, identify, identityHeader = '', ownerEnv = '', bind = '127.0.0.1', enabled = true,
@@ -134,7 +134,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
   }
   const sessions = () => store.list().map((x) => ({ ...x, busy: engine.busy(x.id) }));
   const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0, memoryConfirm: s.memoryConfirm !== false }; };
-  const hasTyri = fs.existsSync(path.join(__dirname, 'tyri', 'neutral.png'));
+  const hasTyri = fs.existsSync(path.join(__dirname, 'tyri', 'neutral.webp'));
 
   function serveStatic(req, res, p) {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return true; }

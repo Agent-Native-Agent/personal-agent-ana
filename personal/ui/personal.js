@@ -67,11 +67,15 @@
   /* ---------- 타이리 ---------- */
   // 그림 주소는 그릴 때 넣지 않고(setMood 가 맞춘다) — 표정이 바뀌어도 말풍선을 다시 만들지 않게.
   const tyri = (size, cls = '') => (state && state.tyri
-    ? `<span class="pa-tyri ${cls}" style="--s:${size}px" title="타이리 (Tyri)"><img alt="타이리 (Tyri)" data-tyri src="/personal/tyri/neutral.png"><span class="pa-fx" aria-hidden="true"></span></span>`
+    ? `<span class="pa-tyri ${cls}" style="--s:${size}px" title="타이리 (Tyri)"><img alt="타이리 (Tyri)" data-tyri src="/personal/tyri/neutral.webp"><span class="pa-fx" aria-hidden="true"></span>${cls.includes('pa-tyri-msg') ? '<em class="pa-moodcap" data-moodcap></em>' : ''}</span>`
     : `<span class="pa-tyri pa-tyri-dot ${cls}" style="--s:${Math.round(size / 3)}px"></span>`);
+  const MOOD_CAP = { thinking: '생각 중', surprised: '확인 필요', sleepy: '쉬는 중' };
   const MOODS = ['neutral', 'thinking', 'happy', 'surprised', 'sad', 'sleepy', 'wink_right', 'love'];
   const paintMood = () => root.querySelectorAll('.pa-tyri').forEach((t) => {
-    const img = t.querySelector('img[data-tyri]'); if (img && !img.src.endsWith(`/${mood}.png`)) img.src = `/personal/tyri/${mood}.png`;
+    // 말하는 동안은 말하는 그림, 빈 화면의 큰 타이리는 평소에 반기는 그림
+    const pic = stream.text ? 'talk' : mood === 'neutral' && t.closest('.pa-hero') ? 'hello' : mood;
+    const img = t.querySelector('img[data-tyri]'); if (img && !img.src.endsWith(`/${pic}.webp`)) img.src = `/personal/tyri/${pic}.webp`;
+    const cap = t.querySelector('[data-moodcap]'); if (cap) cap.textContent = stream.text ? '답하는 중' : MOOD_CAP[mood] || '';
     if (t.dataset.mood !== mood) { t.dataset.mood = mood; }
     t.classList.toggle('talking', !!stream.text);
   });
@@ -95,7 +99,7 @@
   const restMood = () => (sess && sess.pending ? 'surprised' : sess && sess.busy ? 'thinking' : 'neutral');
   let sleepy = 0;
   const wake = () => { clearTimeout(sleepy); if (mood === 'sleepy') setMood(restMood()); sleepy = setTimeout(() => { if (mood === 'neutral') setMood('sleepy'); }, 90000); };
-  if (state === null) MOODS.forEach((m) => { new Image().src = `/personal/tyri/${m}.png`; });
+  if (state === null) [...MOODS, 'talk', 'hello'].forEach((m) => { new Image().src = `/personal/tyri/${m}.webp`; });
 
   /* ---------- 그리기 ---------- */
   function renderSide() {
@@ -162,8 +166,8 @@
   const MY_REACTIONS = ['👍', '❤️', '😂', '🤔', '👏', '😮'];
   const reactHtml = (it) => (it.react ? `<span class="pa-react${it.seen ? ' seen' : ''}" title="${esc(state.settings.agentName)}의 반응">${esc(it.react)}</span>` : '');
   function itemHtml(it, isLastAgent) {
-    if (it.t === 'user') return `<div class="pa-row me"><div class="pa-bubble me${it.from === 'agent' ? ' kick' : ''}">${it.from === 'agent' ? '<span class="pa-kick">메인 에이전트가 맡긴 일</span>' : ''}${filesHtml(it.files)}${esc(it.text).replace(/\n/g, '<br>')}${reactHtml(it)}</div></div>`;
-    if (it.t === 'agent') return `<div class="pa-row">${isLastAgent ? tyri(64, 'pa-tyri-msg') : '<span class="pa-gap"></span>'}<div class="pa-bubble"><div class="pa-meta">${esc(state.settings.agentName)} · ${time(it.at)}</div><div class="md">${md(it.text)}</div>${sourcesHtml(it.sources, it.looked)}
+    if (it.t === 'user') return `<div class="pa-row me"><time class="pa-when">${time(it.at)}</time><div class="pa-bubble me${it.from === 'agent' ? ' kick' : ''}">${it.from === 'agent' ? '<span class="pa-kick">메인 에이전트가 맡긴 일</span>' : ''}${filesHtml(it.files)}${esc(it.text).replace(/\n/g, '<br>')}${reactHtml(it)}</div></div>`;
+    if (it.t === 'agent') return `<div class="pa-row">${isLastAgent ? tyri(88, 'pa-tyri-msg') : '<span class="pa-gap"></span>'}<div class="pa-bubble"><div class="pa-meta"><b>${esc(state.settings.agentName)}</b> ${time(it.at)}</div><div class="md">${md(it.text)}</div>${sourcesHtml(it.sources, it.looked)}
       ${it.myReact ? `<button class="pa-react mine" data-react="${esc(it.myReact)}" data-mi="${it.mi}" title="내 반응 — 누르면 뗍니다">${esc(it.myReact)}</button>` : ''}
       <div class="pa-acts" role="group" aria-label="반응">${MY_REACTIONS.map((e) => `<button data-react="${e}" data-mi="${it.mi}" aria-label="${e} 반응">${e}</button>`).join('')}<button data-copy="${it.mi}" title="복사" aria-label="복사">⧉</button></div></div></div>`;
     if (it.t === 'tool') return `<div class="pa-row"><span class="pa-gap"></span><div class="pa-tool ${it.status}">${it.status === 'running' ? '<i class="pa-spin"></i>' : it.status === 'error' ? '✕' : '<b class="pa-ok">✓</b>'} ${esc(it.label)}${it.detail ? ` — ${esc(it.detail)}` : ''}</div></div>`;
@@ -214,8 +218,8 @@
     const waiting = !!(sess && sess.busy && !live && !sess.pending);
     const want = items.map((it, i) => ({ key: `${it.t}:${i}`, html: itemHtml(it, i === lastAgent && !live && !waiting) }));
     // 쓰는 중인 답은 곧 올 답의 자리(key)를 미리 차지한다 — 다 써지면 같은 줄이 그대로 답이 된다.
-    if (live) want.push({ key: `agent:${items.length}`, live: true, html: `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble live"><div class="pa-meta">${esc(state.settings.agentName)}</div><div class="md"></div></div></div>` });
-    else if (waiting) want.push({ key: 'wait', html: `<div class="pa-row">${tyri(64, 'pa-tyri-msg')}<div class="pa-bubble pa-typing"><i></i><i></i><i></i></div></div>` });
+    if (live) want.push({ key: `agent:${items.length}`, live: true, html: `<div class="pa-row">${tyri(88, 'pa-tyri-msg')}<div class="pa-bubble live"><div class="pa-meta"><b>${esc(state.settings.agentName)}</b></div><div class="md"></div></div></div>` });
+    else if (waiting) want.push({ key: 'wait', html: `<div class="pa-row">${tyri(88, 'pa-tyri-msg')}<div class="pa-bubble"><div class="pa-meta"><b>${esc(state.settings.agentName)}</b></div><div class="pa-wait">알아보고 있어요<span class="pa-typing"><i></i><i></i><i></i></span></div></div></div>` });
     const make = (w, enter) => { const t = document.createElement('template'); t.innerHTML = w.html.trim(); const n = t.content.firstElementChild; if (enter) n.classList.add('in'); return n; };
     let added = 0;
     want.forEach((w, i) => {
