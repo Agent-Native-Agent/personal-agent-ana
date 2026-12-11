@@ -310,3 +310,15 @@ test('reaction tag becomes a reaction on my message and a face; my reactions to 
   assert.equal((await r({ mi, emoji: '❤️' })).json.react, '');                                           // 다시 누르면 뗀다
   t.close();
 });
+
+test('design: the document and its light and dark diagrams are served to the owner', async () => {
+  const t = make();
+  const r = await request(t.api, 'GET', '/api/personal/design');
+  assert.equal(r.code, 200);
+  assert.match(r.json.md, /^# personal-agent-ana — Design/);
+  const names = [...r.json.md.matchAll(/\{\{diagram:([a-z0-9-]+)\}\}/g)].map((m) => m[1]);
+  assert.deepEqual(names, ['overview', 'turn', 'connectors', 'data']);
+  for (const n of names) { assert.match(r.json.diagrams[n].light, /^<svg /); assert.match(r.json.diagrams[n].dark, /^<svg /); assert.notEqual(r.json.diagrams[n].light, r.json.diagrams[n].dark); }
+  assert.ok(!/<script|javascript:|https?:\/\/(?!www\.w3\.org)/i.test(JSON.stringify(r.json.diagrams)));   // 그림은 바깥 것을 끌어오지 않는다
+  t.close();
+});

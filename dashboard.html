@@ -1329,6 +1329,7 @@ html.kb-open .chat-dock .composer { margin-bottom: 2px; }
   <section class="view" id="workView" role="tabpanel"><div class="wrap">
     <!-- 개인 에이전트: 세션 목록 + 채팅. 화면은 personal/ui/ 에 있다(이 파일에는 자리만 둔다) -->
     <div id="workArea"><div id="personalRoot"></div></div>
+    <script>/* personal: 처음 들어온 주소와 지난 탭을 적어 둔다 — 실행 중에 끼우는 탭(Design)을 그 주소로 바로 열기 위해 */ try { window.__paBoot = { hash: location.hash, tab: localStorage.getItem('ana-tab') || '' }; } catch { window.__paBoot = { hash: location.hash, tab: '' }; }</script>
     <link rel="stylesheet" href="/personal/ui/personal.css"><script defer src="/personal/ui/personal.js"></script>
     <div class="card work-empty" id="workEmpty">
       <!-- PRD가 없을 때: Work는 PRD에서 나오므로 PRD로 보낸다(같은 시작 버튼을 두 곳에 두지 않는다) -->

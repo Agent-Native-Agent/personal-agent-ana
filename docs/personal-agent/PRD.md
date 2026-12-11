@@ -93,6 +93,13 @@
 - **그 밖의 움직임**: 말풍선·칩·대화 상자의 튕기는 등장, 기다리는 점 셋, 쓰는 중 깜박이는 막대, 도구 줄의 반짝임, "맨 아래로 · 새 메시지" 버튼, 입력칸 이모지 팔레트, 시간대에 맞춘 첫 인사.
 - 화면은 바뀐 줄만 고쳐 그린다(답이 흘러나오는 동안 전체를 다시 그리지 않는다). 움직임을 줄이도록 설정한 기기에서는 모두 끈다.
 
+### 3.3d Design 탭 — 지금의 구조 설계
+
+- PRD 와 Work 사이에 **Design** 탭이 있다. PRD 가 "무엇을"이라면 Design 은 "지금 어떻게 짜여 있는지"다: 한눈에 보는 구조, 한 턴의 흐름, 연결, 데이터와 경계, 화면이 런타임에 얹히는 방식, 아직 없는 것.
+- 문서는 `docs/personal-agent/DESIGN.md`, 그림은 `docs/personal-agent/design/diagrams.js` 를 ANA Skills 의 **diagram-svg** 로 그린 SVG(라이트·다크 두 벌)다. `scripts/design-render.sh` 가 정해 둔 커밋의 스킬을 받아 다시 그리고, 배치 검사에 오류가 있으면 그림을 바꾸지 않는다.
+- 탭은 `personal/ui/design.js` 가 실행 중에 끼운다. 구역마다 카드, 위에 목차, 테마에 맞는 그림. "Ask the agent"는 ANA 채팅에 고쳐 달라는 말을 채워 준다.
+- **구조가 바뀌면 같은 커밋에서 DESIGN.md 와 그림을 함께 고친다.**
+
 ### 3.4 System › Settings · Usage
 
 System 탭에 갈래가 셋 있다: **Status**(원래의 상태·재시작) · **Settings** · **Usage**. 뒤의 둘은 `personal/ui/system.js` 가 대시보드의 하위 탭에 올린다(`dashboard.html` 은 고치지 않는다).
@@ -229,6 +236,7 @@ personal/
   instructions.js         에이전트 지침
   ui/personal.js, personal.css   Work 탭 화면
   ui/system.js            System › Settings · Usage
+  ui/design.js            Design 탭
   tyri/                   타이리 그림 8장 + LICENSE + ATTRIBUTION.md (별도 라이선스)
   personal.test.cjs
 connectors/

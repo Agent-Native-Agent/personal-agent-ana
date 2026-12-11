@@ -2,8 +2,8 @@
    대시보드의 색·글꼴 변수와 mdHtml(마크다운)을 그대로 쓴다. 이 파일은 dashboard.html 을 고치지 않는다. */
 (() => {
   'use strict';
-  // System 탭의 Settings · Usage 갈래(따로 떨어진 파일)
-  document.head.appendChild(Object.assign(document.createElement('script'), { src: '/personal/ui/system.js', defer: true }));
+  // System 탭의 Settings · Usage 갈래와 Design 탭(따로 떨어진 파일)
+  for (const f of ['system.js', 'design.js']) document.head.appendChild(Object.assign(document.createElement('script'), { src: `/personal/ui/${f}`, defer: true }));
   const root = document.getElementById('personalRoot');
   if (!root) return;
   const API = '/api/personal';

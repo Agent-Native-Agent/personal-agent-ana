@@ -195,6 +195,19 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     }
     if (a === 'setup' && method === 'DELETE') { const k = store.secrets().keys; store.saveSecrets(k ? { keys: k } : {}); provider = null; return json(200, { ok: true, model: modelState() }); }
 
+    // Design 탭: 구조 설계 문서와 그림. 문서는 저장소의 docs/personal-agent/DESIGN.md, 그림은 design/<이름>(.dark).svg
+    if (a === 'design' && !b && method === 'GET') {
+      const dir = path.join(root, 'docs', 'personal-agent');
+      let md = '', updatedAt = '';
+      try { md = fs.readFileSync(path.join(dir, 'DESIGN.md'), 'utf8'); updatedAt = fs.statSync(path.join(dir, 'DESIGN.md')).mtime.toISOString(); } catch {}
+      const diagrams = {};
+      for (const m of md.matchAll(/\{\{diagram:([a-z0-9-]{1,40})\}\}/g)) {
+        const read = (f) => { try { return fs.readFileSync(path.join(dir, 'design', f), 'utf8'); } catch { return ''; } };
+        diagrams[m[1]] = { light: read(`${m[1]}.svg`), dark: read(`${m[1]}.dark.svg`) };
+      }
+      return json(200, { md, updatedAt, diagrams });
+    }
+
     // 첨부 올리기: 이미지·PDF·텍스트만. 내용은 주인만 다시 받을 수 있다.
     if (a === 'attachments' && !b && method === 'POST') {
       const mime = String(body.mime || '').toLowerCase().split(';')[0].trim(), name = String(body.name || 'file');
