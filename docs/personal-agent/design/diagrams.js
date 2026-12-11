@@ -20,8 +20,8 @@ function overview() {
   s += BB(con, { tone: 's', title: 'connectors/ — 연결(도구)' });
   s += BB(rt, { tone: 's', title: 'ANA 런타임', sub: 'channel-core.js · dashboard-api.js\n탭 · tmux 채널' });
   const api = bc(1050, 128, 40); s += C(1050, 128, 40, 'Claude API', '상용 API', 'a');
-  const data = bx(930, 186, 240, 96); s += DB(930, 186, 240, 96, '데이터 폴더', '대화 · 키 · 사용량', 'm');
-  const ext = bx(930, 296, 240, 32); s += P(930, 296, 240, 32, '웹 · 파일 · 메일 · 메신저', 'm');
+  const data = bx(930, 178, 240, 96); s += DB(930, 178, 240, 96, '데이터 폴더', '대화 · 키 · 사용량', 'm');
+  const ext = bx(930, 286, 240, 32); s += P(930, 286, 240, 32, '웹 · 파일 · 메일 · 메신저', 'm');
   const cc = bc(1050, 400, 44); s += C(1050, 400, 44, '코딩 에이전트', 'tmux · 구독', 'o');
   w += W(me, 'r', work, 'l', { k: 'c', ka: 0.3 });
   w += W(me, 'r', btn, 'l', { k: 'o', ka: 0.7 });
@@ -30,7 +30,7 @@ function overview() {
   w += W(tabs, 'r', rt, 'l', { k: 'n', kb: 22 / 102 });
   w += W(btn, 'r', rt, 'l', { k: 'o', kb: 76 / 102 });
   w += W(pa, 'r', api, 'l', { k: 'a', ka: 18 / 130, t: '모델 호출', tx: -30 });
-  w += W(pa, 'r', data, 'l', { k: 'n', both: true, ka: 116 / 130, t: '읽기 · 쓰기', tx: 6 });
+  w += W(pa, 'r', data, 'l', { k: 'n', both: true, ka: 116 / 130, t: '읽기 · 쓰기' });
   w += W(pa, 'b', con, 't', { k: 'c', t: '도구 실행', tx: 12, ty: 0, ta: 'start' });
   w += W(con, 'r', ext, 'l', { k: 'c' });
   w += W(rt, 'r', cc, 'l', { k: 'o', both: true, ka: 52 / 102, t: 'tmux 입력', tx: -30 });
@@ -120,7 +120,7 @@ function agent() {
   const sub = bx(930, 76, 240, 72); s += BB(sub, { tone: 's', title: '새 세션', sub: '같은 구성 · 같은 기억 · 별도 대화' });
   const data = bx(930, 210, 240, 96); s += DB(930, 210, 240, 96, '데이터 폴더', '세션(대화 · 계획 · 작업 파일)', 'm');
   const api = bc(1050, 410, 46); s += C(1050, 410, 46, 'Claude API', '공식 SDK', 'a');
-  w += W(me, 'r', fr, 'l', { k: 'o', both: true, t: '대화 · SSE', ty: -12 });
+  w += W(me, 'r', fr, 'l', { k: 'o', both: true, kb: 220 / 420, t: '대화 · SSE' });
   pil.forEach((b, i) => { w += i ? W(loop, 'b', b, 't', { k: 'c', both: true, ka: (64 + i * 144) / 560 }) : W(b, 't', loop, 'b', { k: 'a', kb: 64 / 560 }); });
   w += W(fr, 'r', sub, 'l', { k: 'c', ka: 62 / 420, t: '생성' });
   w += W(fr, 'r', data, 'l', { k: 'n', both: true, ka: 208 / 420, t: '읽기 · 쓰기' });
