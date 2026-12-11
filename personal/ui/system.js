@@ -27,6 +27,7 @@
 
   /* ---------------- Settings ---------------- */
   let keyState = null;
+  let editing = '';   // 지금 그 줄에서 값을 넣고 있는 키 이름
   function modelLine(m) {
     if (m.mode === 'mock') return ['ok', '연습 모드 — 바깥으로 아무것도 보내지 않습니다.'];
     if (!m.mode) return ['warn', '아직 연결되지 않았습니다. Claude API 키를 넣어 주세요.'];
@@ -57,7 +58,11 @@
         <p class="ps-help">연결(connector)이 쓰는 키와 토큰을 여기에 등록합니다. 값은 저장만 하고 다시 보여 주지 않습니다. 연결은 자기 이름으로 시작하는 것(<code>연결이름.키이름</code>)만 읽습니다.</p>
         <div class="ps-keys">${keyState.keys.length ? keyState.keys.map((k) => `
           <div class="ps-key"><div><b>${esc(k.label)}</b>${k.declared ? `<code>${esc(k.name)}</code>` : ''}<span>${k.set ? `${esc(k.hint)} · ${when(k.savedAt)}${k.note ? ` · ${esc(k.note)}` : ''}` : (k.required ? '필요 — 아직 등록되지 않음' : '등록되지 않음')}</span></div>
-            <div class="ps-key-b"><button class="ib-btn" data-a="fill" data-name="${esc(k.name)}">${k.set ? '바꾸기' : '등록'}</button>${k.set ? `<button class="ib-btn" data-a="del" data-name="${esc(k.name)}">지우기</button>` : ''}</div></div>`).join('') : '<p class="ps-empty">아직 등록한 키가 없습니다.</p>'}</div>
+            <div class="ps-key-b"><button class="ib-btn" data-a="fill" data-name="${esc(k.name)}">${k.set ? '바꾸기' : '등록'}</button>${k.set ? `<button class="ib-btn" data-a="del" data-name="${esc(k.name)}">지우기</button>` : ''}</div>
+            ${editing === k.name ? `<form class="ps-edit" data-f="edit" data-name="${esc(k.name)}">
+              <input name="value" type="password" placeholder="${k.set ? '새 값' : '값'}" autocomplete="off" spellcheck="false" aria-label="${esc(k.label)} 값">
+              <input name="note" placeholder="메모 (선택)" autocomplete="off" aria-label="메모" value="${esc(k.note || '')}">
+              <button type="button" class="ib-btn" data-a="cancel">취소</button><button class="ib-btn pri">저장</button></form>` : ''}</div>`).join('') : '<p class="ps-empty">아직 등록한 키가 없습니다.</p>'}</div>
         <form class="ps-add" data-f="key">
           <input name="name" placeholder="이름 (예: slack.token)" autocomplete="off" spellcheck="false" aria-label="이름">
           <input name="value" type="password" placeholder="값" autocomplete="off" spellcheck="false" aria-label="값">
@@ -74,6 +79,10 @@
       if (f.dataset.f === 'model') {
         const r = await call('POST', '/setup', { mode: 'key', apiKey: d.get('apiKey'), workspaceId: d.get('workspaceId') });
         say(r.needs === 'workspace' ? '키는 저장했습니다. 워크스페이스 ID 가 필요합니다.' : '모델 연결을 확인했습니다.');
+      } else if (f.dataset.f === 'edit') {
+        await call('POST', '/keys', { name: f.dataset.name, value: d.get('value'), note: d.get('note') });
+        editing = '';
+        say('저장했습니다.');
       } else {
         await call('POST', '/keys', { name: d.get('name'), value: d.get('value'), note: d.get('note') });
         say('등록했습니다.');
@@ -86,7 +95,9 @@
     if (th) { if (typeof setTheme === 'function') setTheme(th.dataset.themeSet); renderSettings(); dispatchEvent(new Event('pa-theme')); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     try {
-      if (b.dataset.a === 'fill') { const f = settings.querySelector('[data-f="key"]'); f.name.value = b.dataset.name; f.value.focus(); return; }
+      // 그 줄 안에서 바로 넣고 고친다(아래 등록 칸으로 보내지 않는다).
+      if (b.dataset.a === 'fill') { editing = b.dataset.name; renderSettings(); const f = settings.querySelector('[data-f="edit"]'); if (f) f.value.focus(); return; }
+      if (b.dataset.a === 'cancel') { editing = ''; renderSettings(); return; }
       if (b.dataset.a === 'del') { if (!confirm(`${b.dataset.name} 을(를) 지울까요?`)) return; await call('DELETE', `/keys/${encodeURIComponent(b.dataset.name)}`, {}); }
       if (b.dataset.a === 'unlink') { if (!confirm('저장된 모델 키를 지울까요?')) return; await call('DELETE', '/setup', {}); }
       if (b.dataset.a === 'machine') { await call('POST', '/setup', { mode: 'machine', workspaceId: settings.querySelector('[name=workspaceId]').value }); say('이 머신의 자격으로 연결했습니다.'); }
