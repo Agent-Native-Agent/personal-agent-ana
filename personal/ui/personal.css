@@ -336,3 +336,15 @@
   .pa-fx { display: none; }
 }
 .pa-inputbox textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- 화면 테마 고르기 ---- */
+.ps-seg { display: inline-flex; padding: 4px; gap: 4px; background: var(--surface-2); border-radius: var(--r); align-self: flex-start; }
+.ps-seg button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-sub); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), background .15s, color .15s; }
+.ps-seg button i { font-style: normal; font-size: 15px; }
+.ps-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+.ps-seg button:active { transform: scale(.94); }
+.pa-theme { font-variant-numeric: tabular-nums; }
+/* 밝은 화면에서는 그림자를 옅게 */
+:root[data-mode="light"] .pa-react, :root[data-mode="light"] .pa-acts, :root[data-mode="light"] .pa-emo, :root[data-mode="light"] .pa-down { box-shadow: 0 4px 14px rgba(20, 30, 60, .14); }
+:root[data-mode="light"] .pa-bubble { box-shadow: 0 1px 2px rgba(20, 30, 60, .06); }
+:root[data-mode="light"] .pa-tip, :root[data-mode="light"] .ps-tip { color: var(--bg); }

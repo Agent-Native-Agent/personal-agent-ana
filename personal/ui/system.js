@@ -36,7 +36,13 @@
   function renderSettings() {
     if (!keyState) { settings.innerHTML = '<div class="card ps-card">불러오는 중…</div>'; return; }
     const m = keyState.model, [tone, line] = modelLine(m), mock = m.mode === 'mock';
+    const theme = typeof currentTheme === 'function' ? currentTheme() : 'auto';
     settings.innerHTML = `
+      <div class="sec-head"><h2>화면 테마</h2></div>
+      <div class="card ps-card">
+        <div class="ps-seg" role="radiogroup" aria-label="화면 테마">${[['auto', '자동', '◐'], ['light', '라이트', '☀'], ['dark', '다크', '☾']].map(([v, l, i]) => `<button type="button" role="radio" aria-checked="${v === theme}" class="${v === theme ? 'on' : ''}" data-theme-set="${v}"><i>${i}</i>${l}</button>`).join('')}</div>
+        <p class="ps-help">자동은 기기의 라이트·다크 설정을 따르고, 밤(21시~5시)에는 어둡게 바뀝니다. 이 브라우저에만 저장됩니다.</p>
+      </div>
       <div class="sec-head"><h2>모델 — Claude API</h2></div>
       <form class="card ps-card" data-f="model">
         <p class="ps-state ${tone}"><i></i>${esc(line)}</p>
@@ -76,6 +82,8 @@
     } catch (x) { say(x.message); }
   });
   settings.addEventListener('click', async (e) => {
+    const th = e.target.closest('[data-theme-set]');
+    if (th) { if (typeof setTheme === 'function') setTheme(th.dataset.themeSet); renderSettings(); dispatchEvent(new Event('pa-theme')); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     try {
       if (b.dataset.a === 'fill') { const f = settings.querySelector('[data-f="key"]'); f.name.value = b.dataset.name; f.value.focus(); return; }

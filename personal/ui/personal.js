@@ -32,6 +32,7 @@
       <div class="pa-list" role="list"></div>
       <div class="pa-side-foot">
         <button class="pa-link" data-act="connectors"><span class="pa-dot"></span><span data-el="connCount">연결</span></button>
+        <button class="pa-link pa-theme" data-act="theme" data-el="theme" title="화면 테마: 자동 → 라이트 → 다크" aria-label="화면 테마 바꾸기"></button>
         <button class="pa-link" data-act="settings">설정</button>
       </div>
     </aside>
@@ -393,6 +394,12 @@
     dialog.querySelectorAll('[data-mem]').forEach((b) => { b.onclick = async (e) => { e.preventDefault(); state.memory = (await call('DELETE', `/memory/${b.dataset.mem}`, {})).memory; b.parentElement.remove(); }; });
   }
 
+  /* ---------- 화면 테마(자동·라이트·다크) — 대시보드의 테마 설정을 그대로 쓴다 ---------- */
+  const THEME_LABEL = { auto: '자동', light: '라이트', dark: '다크' }, THEME_ICON = { auto: '◐', light: '☀', dark: '☾' };
+  const themeNow = () => (typeof currentTheme === 'function' ? currentTheme() : 'auto');
+  const paintTheme = () => { const b = el('theme'); if (b) b.textContent = `${THEME_ICON[themeNow()]} ${THEME_LABEL[themeNow()]}`; };
+  paintTheme(); addEventListener('pa-theme', paintTheme); addEventListener('storage', (e) => { if (e.key === 'ana-theme') paintTheme(); });
+
   /* ---------- 누르기 ---------- */
   const closeSide = () => root.classList.remove('side-open');
   root.addEventListener('click', (e) => {
@@ -418,6 +425,7 @@
     if (act === 'new') newSession();
     else if (act === 'edit') editSession();
     else if (act === 'connectors') connectorsDialog();
+    else if (act === 'theme') { const now = themeNow(), next = { auto: 'light', light: 'dark', dark: 'auto' }[now] || 'auto'; if (typeof setTheme === 'function') setTheme(next); paintTheme(); say(`화면 테마: ${THEME_LABEL[next]}`); }
     else if (act === 'attach') el('file').click();
     else if (act === 'emoji') { el('emo').hidden = !el('emo').hidden; }
     else if (act === 'down') { missed = 0; toBottom(true); }
