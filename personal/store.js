@@ -97,10 +97,13 @@ function createStore({ dataDir }) {
     return s;
   }
   function save(s) { s.updatedAt = new Date().toISOString(); cache.set(s.id, s); write(sessFile(s.id), s); return s; }
-  function create({ title, mission = '', createdBy = 'user', id }) {
+  function create({ title, mission = '', createdBy = 'user', id, greeting = '', starters = [] }) {
     const now = new Date().toISOString();
     return save({ id: id || newId('s'), title: String(title || '새 세션').trim().slice(0, 80) || '새 세션',
-      mission: String(mission || '').trim().slice(0, 4000), createdBy, createdAt: now, updatedAt: now, messages: [], pending: null });
+      mission: String(mission || '').trim().slice(0, 4000), createdBy, createdAt: now, updatedAt: now, messages: [], pending: null,
+      // 빈 세션의 첫 화면에 보일 인사 한 줄과, 눌러서 시작할 수 있는 첫 마디들
+      greeting: String(greeting || '').trim().slice(0, 200),
+      starters: (Array.isArray(starters) ? starters : []).map((x) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 4) });
   }
   function ensureMain() { return load(MAIN) || create({ id: MAIN, title: '메인', createdBy: 'system' }); }
   function list() {

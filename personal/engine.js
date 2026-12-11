@@ -15,7 +15,9 @@ const BUILTIN = [
   { name: 'sessions__create', description: 'Open a new chat session for a topic or mission that deserves its own thread (a trip to plan, a report to follow, a recurring check). The session appears in the user\'s sidebar. Give it a short title and a mission that states the goal and what done looks like. If you pass kickoff, that text is sent into the new session as its first instruction and the work starts there right away; without it the session waits for the user. Do not create a session for something you can simply answer here.',
     input_schema: { type: 'object', required: ['title', 'mission'], properties: {
       title: { type: 'string', description: 'Short name shown in the sidebar.' },
-      mission: { type: 'string', description: 'What this session is for.' },
+      mission: { type: 'string', description: 'What this session is for. This is a note to yourself (the agent) and is shown small under the title.' },
+      greeting: { type: 'string', description: 'One short friendly line, addressed to the person in their language, shown on the empty session before the first message (for example "어디로 떠나 볼까요?").' },
+      starters: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Up to four short first messages the person could tap to begin, written in their voice and language, specific to this session (for example "3박 4일 제주 일정 짜 줘").' },
       kickoff: { type: 'string', description: 'Optional first instruction to start working on in the new session.' } } } },
   { name: 'memory__save', description: 'Remember one durable fact or preference about the user for all sessions (for example how they like answers, a recurring person or project). Save only what the user asked you to remember or clearly stated as a lasting preference; one fact per call, phrased so it makes sense on its own.',
     input_schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } } },
@@ -58,7 +60,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
   async function builtin(s, name, input) {
     if (name === 'sessions__list') return { sessions: store.list().map((x) => ({ id: x.id, title: x.title, mission: x.mission, createdBy: x.createdBy, lastAt: x.lastAt, current: x.id === s.id })) };
     if (name === 'sessions__create') {
-      const n = store.create({ title: input.title, mission: input.mission, createdBy: 'agent' });
+      const n = store.create({ title: input.title, mission: input.mission, createdBy: 'agent', greeting: input.greeting, starters: input.starters });
       emit({ type: 'sessions' });
       const kick = String(input.kickoff || '').trim();
       if (kick) setImmediate(() => send(n.id, kick, { from: 'agent' }).catch(() => {}));

@@ -154,9 +154,17 @@
     const near = stick || atBottom();
     const live = stream.text ? liveText() : '';
     if (!items.length && !stream.text) {
-      if (!heroOn || drawnFor !== cur) msgs.innerHTML = `<div class="pa-hero">${tyri(132)}<h2>${esc(hello())}</h2>
-        <p>${sess && !sess.main && sess.mission ? esc(sess.mission) : `${esc(state.settings.agentName)}예요. 할 일이나 메모를 맡기거나, 파일을 붙이거나, 그냥 물어보세요.`}</p>
-        <div class="pa-chips">${['오늘 할 일 정리해 줘 ✅', '요즘 AI 소식 찾아 줘 🔎', '내가 뭘 맡길 수 있어? 🤔', '심심해, 말 걸어 줘 😆'].map((t, i) => `<button class="pa-chip" style="--i:${i}" data-fill="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+      if (!heroOn || drawnFor !== cur) {
+        const own = sess && !sess.main;
+        // 메인: 평소 인사와 두루 쓰는 첫 마디. 다른 세션: 그 세션의 이름·인사·첫 마디 — 없으면 "시작하자" 하나로 에이전트가 먼저 묻게 한다.
+        const chips = own
+          ? (sess.starters.length ? sess.starters : [`${sess.title}, 시작하자 🚀`, '뭐부터 정하면 돼? 🤔'])
+          : ['오늘 할 일 정리해 줘 ✅', '요즘 AI 소식 찾아 줘 🔎', '내가 뭘 맡길 수 있어? 🤔', '심심해, 말 걸어 줘 😆'];
+        msgs.innerHTML = `<div class="pa-hero">${tyri(132)}<h2>${esc(own ? sess.title : hello())}</h2>
+          <p>${own ? esc(sess.greeting || '이 세션에서 함께할 일이에요. 아래에서 골라 시작하거나, 편하게 말해 주세요.') : `${esc(state.settings.agentName)}예요. 할 일이나 메모를 맡기거나, 파일을 붙이거나, 그냥 물어보세요.`}</p>
+          ${own && sess.mission ? `<p class="pa-mission"><span>미션</span>${esc(sess.mission)}</p>` : ''}
+          <div class="pa-chips">${chips.map((t, i) => `<button class="pa-chip" style="--i:${i}" data-go="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+      }
       drawn = []; heroOn = true; drawnFor = cur; paintMood(); downBtn(); return;
     }
     const fresh = heroOn ? false : drawnFor !== cur;     // 세션을 바꿔 처음 그릴 때는 들어오는 움직임 없이
@@ -403,10 +411,11 @@
   /* ---------- 누르기 ---------- */
   const closeSide = () => root.classList.remove('side-open');
   root.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-act],[data-id],[data-fill],[data-appr],[data-react],[data-copy],.pa-tyri');
+    const t = e.target.closest('[data-act],[data-id],[data-fill],[data-go],[data-appr],[data-react],[data-copy],.pa-tyri');
     if (!t || dialog.contains(t)) return;
     wake();
     if (t.dataset.id) { cur = t.dataset.id; stream = { mid: '', text: '' }; closeSide(); loadSession(true).then(renderSide); return; }
+    if (t.dataset.go !== undefined) { input.value = t.dataset.go; send(); return; }   // 첫 마디 칩: 누르면 바로 보낸다
     if (t.dataset.fill !== undefined) { input.value = t.dataset.fill; input.focus(); grow(); return; }
     if (t.dataset.appr !== undefined) { call('POST', `/sessions/${cur}/approve`, { toolUseId: sess.pending.toolUseId, ok: t.dataset.appr === '1' }).catch((x) => say(x.message)); return; }
     if (t.dataset.react) {

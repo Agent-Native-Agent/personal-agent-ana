@@ -128,7 +128,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     }
     // 서버 쪽 도구는 응답이 끝나면 더 돌지 않는다 — 결과 블록이 없어도 '도는 중'으로 남기지 않는다.
     if (!engine.busy(s.id)) for (const it of tools.values()) if (it.status === 'running' && it.name === 'web_search') it.status = 'done';
-    return { id: s.id, title: s.title, mission: s.mission, createdBy: s.createdBy, main: s.id === store.MAIN, busy: engine.busy(s.id), pending: s.pending, items };
+    return { id: s.id, title: s.title, mission: s.mission, greeting: s.greeting || '', starters: s.starters || [], createdBy: s.createdBy, main: s.id === store.MAIN, busy: engine.busy(s.id), pending: s.pending, items };
   }
   const sessions = () => store.list().map((x) => ({ ...x, busy: engine.busy(x.id) }));
   const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0 }; };
