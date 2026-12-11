@@ -67,7 +67,7 @@
   /* ---------- 타이리 ---------- */
   // 그림 주소는 그릴 때 넣지 않고(setMood 가 맞춘다) — 표정이 바뀌어도 말풍선을 다시 만들지 않게.
   const tyri = (size, cls = '') => (state && state.tyri
-    ? `<span class="pa-tyri ${cls}" style="--s:${size}px" title="타이리 (Tyri)"><img alt="타이리 (Tyri)" data-tyri src="/personal/tyri/neutral.webp"><span class="pa-fx" aria-hidden="true"></span>${cls.includes('pa-tyri-msg') ? '<em class="pa-moodcap" data-moodcap></em>' : ''}</span>`
+    ? `<span class="pa-tyri ${cls}" style="--s:${size}px" title="타이리 (Tyri)"><img alt="타이리 (Tyri)" data-tyri src="/personal/tyri/neutral.webp"><span class="pa-look" aria-hidden="true"></span><span class="pa-fx" aria-hidden="true"></span>${cls.includes('pa-tyri-msg') ? '<em class="pa-moodcap" data-moodcap></em>' : ''}</span>`
     : `<span class="pa-tyri pa-tyri-dot ${cls}" style="--s:${Math.round(size / 3)}px"></span>`);
   const MOOD_CAP = { thinking: '생각 중', surprised: '확인 필요', sleepy: '쉬는 중' };
   const MOODS = ['neutral', 'thinking', 'happy', 'surprised', 'sad', 'sleepy', 'wink_right', 'love'];
@@ -95,6 +95,33 @@
     }
   }
   // 한 번 흔들기·뛰기 같은 짧은 몸짓
+  // 시선: 마우스 포인터 쪽으로 얼굴을 돌린다(정면 + 8방향 그림). 평소 표정일 때만 그림을 바꾸고,
+  // 다른 표정 · 말하는 중에는 살짝 기울이기만 한다. 포인터가 3초 멈추면 정면으로 돌아온다.
+  let lookAt = null, lookRaf = 0, lookIdle = 0;
+  const lookClear = () => root.querySelectorAll('.pa-tyri').forEach((t) => { t.classList.remove('looking'); t.style.removeProperty('--lx'); t.style.removeProperty('--ly'); });
+  const lookPaint = () => {
+    lookRaf = 0; if (!lookAt) return lookClear();
+    root.querySelectorAll('.pa-tyri').forEach((t) => {
+      const look = t.querySelector('.pa-look'); if (!look) return;
+      const r = t.getBoundingClientRect(); if (!r.width) return;
+      const dx = lookAt.x - (r.left + r.width / 2), dy = lookAt.y - (r.top + r.height * 0.45), d = Math.hypot(dx, dy);
+      const near = d < r.width * 0.42, k = Math.min(1, d / 320);
+      t.style.setProperty('--lx', `${(dx / (d || 1) * k * 3).toFixed(1)}px`); t.style.setProperty('--ly', `${(dy / (d || 1) * k * 2).toFixed(1)}px`);
+      const plain = mood === 'neutral' && !stream.text;
+      if (!plain || near) return t.classList.remove('looking');
+      const oct = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));   // -4..4, 0 = 오른쪽, 2 = 아래
+      const [cx, cy] = [[2, 1], [2, 2], [1, 2], [0, 2], [0, 1], [0, 0], [1, 0], [2, 0]][(oct + 8) % 8];
+      look.style.backgroundPosition = `${cx * 50}% ${cy * 50}%`; t.classList.add('looking');
+    });
+  };
+  if (state === null && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      lookAt = { x: e.clientX, y: e.clientY }; if (!lookRaf) lookRaf = requestAnimationFrame(lookPaint);
+      clearTimeout(lookIdle); lookIdle = setTimeout(() => { lookAt = null; lookPaint(); }, 3000);
+    }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { lookAt = null; lookPaint(); });
+  }
   function gesture(name) { root.querySelectorAll('.pa-tyri').forEach((t) => { t.classList.remove(`g-${name}`); void t.offsetWidth; t.classList.add(`g-${name}`); setTimeout(() => t.classList.remove(`g-${name}`), 900); }); }
   const restMood = () => (sess && sess.pending ? 'surprised' : sess && sess.busy ? 'thinking' : 'neutral');
   let sleepy = 0;

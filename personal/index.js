@@ -211,6 +211,13 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       }
       return json(200, { md, updatedAt, diagrams });
     }
+    // Design 문서에 넣은 화면 갈무리: docs/personal-agent/design/shots/<이름>.png ({{shot:이름}})
+    if (a === 'design' && b === 'shot' && c && method === 'GET') {
+      if (!/^[a-z0-9-]{1,40}\.png$/.test(c)) return json(404, { error: 'not found' });
+      let buf; try { buf = fs.readFileSync(path.join(root, 'docs', 'personal-agent', 'design', 'shots', c)); } catch { return json(404, { error: 'not found' }); }
+      res.writeHead(200, { 'content-type': 'image/png', 'content-length': buf.length, 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+      res.end(buf); return true;
+    }
 
     // 첨부 올리기: 이미지·PDF·텍스트만. 내용은 주인만 다시 받을 수 있다.
     if (a === 'attachments' && !b && method === 'POST') {

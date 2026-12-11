@@ -89,6 +89,8 @@ function mockProvider({ script } = {}) {
       else {
         const text = typeof last.content === 'string' ? last.content : (Array.isArray(last.content) ? last.content.filter((x) => x.type === 'text').map((x) => x.text).join(' ') : '');
         const add = (tools || []).find((t) => t.name === 'notes__add');
+        const mem = (tools || []).find((t) => t.name === 'memory__save');
+        if (mem && /기억해|remember/i.test(text)) return { content: [{ type: 'tool_use', id: `toolu_mock_${Date.now()}`, name: 'memory__save', input: { text: text.replace(/기억해\s*줘?\.?|remember( that)?/gi, '').trim().slice(0, 200) || text.slice(0, 200) } }], stop_reason: 'tool_use', usage: { input_tokens: 0, output_tokens: 0 }, model: 'mock' };
         content = add && /할\s*일|todo/i.test(text)
           ? [{ type: 'tool_use', id: `toolu_mock_${Date.now()}`, name: 'notes__add', input: { kind: 'todo', text: text.slice(0, 120) } }]
           : [{ type: 'text', text: `<<r:${/[?？]/.test(text) ? '🤔:thinking' : /고마|감사|좋아|최고/.test(text) ? '🥰:love' : '👋:happy'}>>연습 모드입니다 — 모델 키를 넣으면 실제로 답합니다.\n\n받은 말: ${text.slice(0, 200)}` }];

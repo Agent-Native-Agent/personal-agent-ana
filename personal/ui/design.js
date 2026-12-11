@@ -43,7 +43,9 @@
     if (!doc.md) { q('body').innerHTML = '<div class="card pd-card"><p>아직 Design 문서가 없습니다. ANA 채팅에서 "구조 설계를 Design 에 정리해 줘"라고 하면 만들어 줍니다.</p></div>'; q('toc').innerHTML = ''; return; }
     // "## " 구역마다 카드 하나. 그림 자리({{diagram:이름}})는 문단에서 떼어 그림 칸으로 바꾼다.
     const parts = doc.md.split(/\n(?=## )/), head = parts.shift();
-    const section = (text) => text.split(/\n?\{\{diagram:([a-z0-9-]+)\}\}\n?/).map((chunk, i) => (i % 2 ? `<figure class="pd-fig" data-diagram="${esc(chunk)}"></figure>` : (chunk.trim() ? `<div class="md">${md(chunk)}</div>` : ''))).join('');
+    const section = (text) => text.split(/\n?\{\{((?:diagram|shot):[a-z0-9-]+)\}\}\n?/).map((chunk, i) => (i % 2
+      ? (chunk.startsWith('shot:') ? `<figure class="pd-shot"><a href="/api/personal/design/shot/${esc(chunk.slice(5))}.png" target="_blank" rel="noopener"><img src="/api/personal/design/shot/${esc(chunk.slice(5))}.png" alt="화면: ${esc(chunk.slice(5))}" loading="lazy"></a></figure>` : `<figure class="pd-fig" data-diagram="${esc(chunk.slice(8))}"></figure>`)
+      : (chunk.trim() ? `<div class="md">${md(chunk)}</div>` : ''))).join('');
     const title = (text) => (/^## (.+)$/m.exec(text) || [, ''])[1];
     q('body').innerHTML = `<div class="card pd-card pd-head">${section(head)}</div>` + parts.map((p, i) => `<section class="card pd-card" id="pd-s${i}">${section(p)}</section>`).join('');
     q('toc').innerHTML = parts.map((p, i) => `<button data-to="pd-s${i}">${esc(title(p))}</button>`).join('');
