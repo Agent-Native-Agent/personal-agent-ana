@@ -318,7 +318,7 @@ test('design: the document and its light and dark diagrams are served to the own
   assert.equal(r.code, 200);
   assert.match(r.json.md, /^# personal-agent-ana — Design/);
   const names = [...r.json.md.matchAll(/\{\{diagram:([a-z0-9-]+)\}\}/g)].map((m) => m[1]);
-  assert.deepEqual(names, ['overview', 'turn', 'connectors', 'data']);
+  assert.deepEqual(names, ['overview', 'agent', 'turn', 'connectors', 'data']);
   for (const n of names) { assert.match(r.json.diagrams[n].light, /^<svg /); assert.match(r.json.diagrams[n].dark, /^<svg /); assert.notEqual(r.json.diagrams[n].light, r.json.diagrams[n].dark); }
   assert.ok(!/<script|javascript:|https?:\/\/(?!www\.w3\.org)/i.test(JSON.stringify(r.json.diagrams)));   // 그림은 바깥 것을 끌어오지 않는다
   t.close();
