@@ -15,7 +15,7 @@ npm start        # → http://127.0.0.1:8809  → Work
 
 On first open, paste a Claude API key (or use the credentials already on the machine: `ant auth login`, or `ANTHROPIC_API_KEY`). The key is checked, stored only in the data folder (`ANA_DATA_DIR`, default `.ana/`, mode 600) and never shown again. `PERSONAL_PROVIDER=mock npm start` runs a practice mode that sends nothing out. tmux and a coding-agent CLI are needed only for the ANA chat.
 
-The personal agent calls the Claude API (billed to your API account); the ANA chat uses your coding agent's own sign-in. Plan and design: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md) (Korean for now).
+The personal agent runs on [DeepAgents](https://github.com/langchain-ai/deepagentsjs) (planning, scratch files, sub-agents, summarization) and calls the Claude API (billed to your API account); the ANA chat uses your coding agent's own sign-in. Plan and design: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md) (Korean for now).
 
 **Licenses.** The code is AGPL-3.0, same as ANA. The character **타이리 (Tyri)** — Tyri Pixel Avatar by Taeyoung Kim (tykimos) — in `personal/tyri/` has its own personal / noncommercial license; see [personal/tyri/ATTRIBUTION.md](personal/tyri/ATTRIBUTION.md). Delete that folder if those terms do not fit your use.
 

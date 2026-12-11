@@ -19,7 +19,7 @@
 3. **읽기가 기본, 쓰기는 승인.** 연결의 도구는 `read` / `write` 로 나뉜다. `write`(메일 발송, 일정 변경, 메시지 전송, 파일 수정)는 사용자가 채팅의 승인 카드에서 눌러야 실행된다. 연결마다 "쓰기 허용" 스위치가 따로 있고 기본은 꺼짐.
 4. **바깥에서 온 글은 자료이지 지시가 아니다.** 메일·메시지·웹 페이지·첨부 속 문장은 도구 결과로만 모델에 들어가고, 그 안의 지시문은 따르지 않는다.
 5. **새 소식이 없으면 조용히.** 감시(4단계)는 새 사실이 있을 때만 말하고, 같은 내용을 다시 알리지 않는다.
-6. **의존성은 최소.** 더한 것은 Claude API 공식 SDK(`@anthropic-ai/sdk`) 하나다. 에이전트 프레임워크를 들이지 않고, 저장은 JSON 파일이다.
+6. **의존성은 필요한 만큼만.** Claude API 공식 SDK(`@anthropic-ai/sdk`)와 에이전트 런타임 DeepAgents(`deepagents` — LangChain · LangGraph 위)를 쓴다. 저장은 JSON 파일이다.
 
 ## 3. 화면
 
@@ -98,6 +98,14 @@
 - 내 말은 오른쪽의 회색 알약(시각은 그 위에 작게), 타이리 말은 상자 없이 이름과 글만. 마지막 답 옆에 타이리가 크게(88px) 서고, 아래에 "생각 중" 같은 상태가 작게 붙는다. 기다리는 동안은 "알아보고 있어요…".
 - 타이리 그림은 Tyri Pixel Avatar 의 움직이는 리액션(`assets/showcase/loops`, 448px) 열 장을 그대로 쓴다: 평소·기쁨·사랑·난처·졸림·놀람·생각·윙크·말하기·반김.
 
+### 3.3g 계획 · 작업 파일 · 하위 에이전트 (DeepAgents)
+
+- 여러 단계의 일은 타이리가 **계획**을 세우고(`write_todos`) 단계를 지워 가며 한다. 계획은 세션에 남아 다음 대화에서도 이어진다.
+- 세션마다 **작업 파일**이 있다(초안 · 조사 메모). 사람의 실제 파일이 아니라 세션 안에만 있는 파일이다 — 실제 파일은 files 연결로만 닿는다.
+- 따로 떼어 낼 만한 큰 일은 **하위 에이전트**에게 맡기고 결과만 받는다. 하위 에이전트가 쓴 토큰도 Usage 에 잡히고 예산 한도를 따른다.
+- 대화가 아주 길어지면 앞부분이 **요약**으로 바뀌어 모델에 간다. 화면의 대화 기록은 그대로 남는다.
+- 화면에는 "계획 세우기", "작업 파일 · 쓰기", "하위 에이전트에게 맡기기" 같은 도구 표시로 보인다.
+
 ### 3.3e 먼저 아는 것, 먼저 말 거는 것
 
 - **세션의 실제 목록을 안다.** 에이전트는 매 턴 지금 있는 세션 목록(최대 20개)과 최근에 지운 세션 이름(5개, 7일)을 받는다. 지운 세션을 "아직 있다"고 하지 않고, 다시 만들어 달라고 하면 만든다.
@@ -128,7 +136,7 @@ System 탭에 갈래가 셋 있다: **Status**(원래의 상태·재시작) · *
 ## 4. 에이전트 엔진
 
 ```
-브라우저 ── /api/personal/* ──▶ personal/engine ──▶ Claude API (공식 SDK, 스트리밍)
+브라우저 ── /api/personal/* ──▶ personal/engine ──▶ DeepAgents ──▶ 모델 관문 ──▶ Claude API (공식 SDK, 스트리밍)
    ▲  SSE(/api/personal/stream)     │  ▲
    └────────────────────────────────┘  │ 도구 호출 / 결과
                                  connectors/<id>  ──▶ 바깥 서비스
@@ -138,7 +146,7 @@ System 탭에 갈래가 셋 있다: **Status**(원래의 상태·재시작) · *
 ```
 
 - **두 갈래의 대화, 두 갈래의 과금.** 개인 에이전트는 **Claude API**(사용자의 API 키 또는 머신의 API 자격)로 돈다 — 쓴 만큼 API 계정에 과금된다. ANA 코딩 채팅은 **tmux 속 코딩 에이전트의 구독 로그인**으로 돈다. 둘은 서로의 대화를 보지 않으며, 개인 대화나 수집물을 코딩 터미널에 주입하지 않는다.
-- **서버 안의 도구 루프**(`personal/engine.js`): 대화 → 모델 → 도구 호출 → 결과 → … → 답변. 세션마다 한 번에 한 턴, 한 턴에 모델 호출 최대 24번. 사람의 승인이 끼어들어야 하므로 루프를 직접 돌린다.
+- **에이전트 루프는 DeepAgents**(`personal/engine.js` 가 턴마다 `createDeepAgent()` 로 만든다): 대화 → 모델 → 도구 호출 → 결과 → … → 답변. 세션마다 한 번에 한 턴, 한 턴에 모델 호출 최대 24번(하위 에이전트 · 요약 포함). DeepAgents 가 가져오는 것: 계획 도구(`write_todos`), 세션 안의 작업 파일, 하위 에이전트(`task`), 긴 대화 요약. 모델 호출은 모두 `personal/deep.js` 의 모델 관문을 지나 Claude API 로 간다 — 예산 · 호출 수 · 사용량을 거기서 지킨다. 쓰기 도구의 승인은 도구 함수 안에서 기다린다.
 - **모델 호출**(`personal/provider.js`): 스트리밍, 생각은 모델이 알아서(adaptive), 깊이는 설정의 effort, 프롬프트 캐시 사용(지침의 바뀌지 않는 앞부분 + 대화 꼬리). 안전 기준으로 거절되면 서버 쪽 fallback 으로 다른 모델이 이어받고, 그래도 거절이면 그 사실을 알린다. 오류는 종류별로(키·권한·한도·네트워크) 사람 말로 알리고, 다른 공급자로 몰래 넘어가지 않는다.
 - **세션**: `sessions/<id>.json` 에 이름·미션·대화(모델과 주고받은 원본 그대로)를 둔다. 재시작해도 이어진다. 턴 중간에 서버가 꺼져 답 없는 도구 호출이 남으면 "중단됨"으로 닫아 대화가 이어지게 한다.
 - **에이전트 자신의 도구**(연결이 아닌 것, 모든 세션에서): `sessions__list`, `sessions__create`(이름·미션·선택적 첫 지시), `memory__save`, `memory__forget`.
@@ -147,7 +155,7 @@ System 탭에 갈래가 셋 있다: **Status**(원래의 상태·재시작) · *
 - **API**(모두 주인 전용): `GET state`, `GET stream`(SSE), `POST|DELETE setup`, `GET|POST keys`, `DELETE keys/:name`, `GET usage?days=`, `POST attachments`, `GET attachments/:id`, `POST settings`, `POST connectors/:id`, `DELETE memory/:id`, `GET|POST sessions`, `GET|POST|DELETE sessions/:id`, `POST sessions/:id/{messages|stop|approve|react}`. 바꾸는 요청은 같은 출처·JSON 만 받는다.
 - **주인 확인**: 앞단이 신원 헤더(`ANA_IDENTITY_HEADER`)를 실어 주는 배포에서는 `PERSONAL_OWNER` 와 같은 계정만 쓸 수 있다. `PERSONAL_OWNER` 를 정하지 않았으면 **처음 들어온 계정이 주인**이 되어 데이터 폴더(`personal/owner.json`)에 남는다. 신원 헤더가 없는 단독 실행은 이 머신(루프백)에서 온 요청만 받고, 로그인 없이 바깥에 연 서버에서는 개인 API 를 거부한다.
 - **연습 모드**: `PERSONAL_PROVIDER=mock` — 키 없이 화면과 흐름을 확인한다. 바깥으로 아무것도 보내지 않는다.
-- 다음: 가벼운 모델로 하는 감시 판단(4단계), OpenAI 호환·로컬 모델 공급자(5단계), 긴 대화 압축, 예산 한도.
+- 다음: 가벼운 모델로 하는 감시 판단(4단계), OpenAI 호환·로컬 모델 공급자(5단계).
 
 ## 5. 연결 구조
 
@@ -242,7 +250,8 @@ server.js                 extraApi 앞단에 personal.handle 한 줄
 dashboard.html            #workArea 에 <div id="personalRoot"> 와 personal.css / personal.js 태그(그 밖은 upstream 그대로)
 personal/
   index.js                createPersonalApi → handle(/api/personal/*, /personal/ui/*, /personal/tyri/*) / close
-  engine.js               도구 루프, 승인 대기, 세션 만들기, 중단·복구
+  engine.js               DeepAgents 실행, 도구 등록 · 승인 대기, 모델 통제, 상태 저장, 중단·복구
+  deep.js                 모델 관문(ClaudeChatModel), LangChain ⇄ Claude API 메시지 변환
   store.js                설정·비밀·주인·기억·세션(JSON 파일)
   provider.js             Claude API(공식 SDK) + 연습용 가짜 공급자
   connectors.js           연결 로더·입력 확인·승인 여부
@@ -268,7 +277,7 @@ scripts/secret-scan.sh
 |---|---|---|
 | **0. 문서** | BRIEF, 이 PRD | ✅ |
 | **1. 대화가 된다** ✅ | Work 탭의 세션 목록 + 채팅 + 타이리, 여러 세션(사용자·에이전트가 만듦, 기억·도구·권한 공유), Claude API 엔진(스트리밍·도구 루프·중단·복구), 설정 카드, 승인 카드, 연결 로더와 연결 화면, 메모·할 일 / 웹 읽기 연결, 기억, 테스트 | clone → `npm ci` → `npm start` → 키 입력 → 대화. "할 일 추가해 줘"가 저장되고, 에이전트가 새 세션을 열 수 있고, ANA 가 버튼으로 열림 |
-| **2. 손에 잡히는 도구** ✅(일부 남음) | 웹 검색(Claude API 의 검색 도구), 파일(고른 폴더 안 읽기·찾기·새 파일), 첨부(이미지·PDF·텍스트 — 붙여넣기·끌어다 놓기), 출처 줄, 사용량·월 예산 한도, "ANA 에게 넘기기". **남음:** 긴 대화 압축, 영어 화면 | 검색 답 아래에 출처가 붙고, 예산을 넘으면 멈춤 |
+| **2. 손에 잡히는 도구** ✅(일부 남음) | 웹 검색(Claude API 의 검색 도구), 파일(고른 폴더 안 읽기·찾기·새 파일), 첨부(이미지·PDF·텍스트 — 붙여넣기·끌어다 놓기), 출처 줄, 사용량·월 예산 한도, "ANA 에게 넘기기". 긴 대화 요약(DeepAgents). **남음:** 영어 화면 | 검색 답 아래에 출처가 붙고, 예산을 넘으면 멈춤 |
 | **3. 메일과 일정** | OAuth 공통(`_lib`), Gmail, Google Calendar, `skills/connector`, `_template` | "이번 주 일정과 답장할 메일" 질문이 실제 계정으로 동작, 발송·변경은 승인 카드 |
 | **4. 먼저 말해 주기** | 감시(`watch`), 조용한 알림 정책, 아침 묶음, 미루기, Slack·Telegram·기기 알림 | 새 메일이 오면 한 번만 알리고, 같은 내용은 다시 알리지 않음 |
 | **5. 넓히기** | OpenAI 호환·CLI 로그인 공급자, MCP·A2A 연결, 지도, 카카오톡 알림, 음성 입력 | 사용자가 자기 MCP 서버를 주소만으로 붙임 |

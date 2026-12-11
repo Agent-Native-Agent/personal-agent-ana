@@ -1,6 +1,6 @@
 # personal-agent-ana — Design (구조 설계)
 
-> 버전 0.2 · 2026-12-12 · 대상: 현재 코드에 적용된 구조만 · 요구사항은 PRD
+> 버전 0.3 · 2026-12-12 · 대상: 현재 코드에 적용된 구조만 · 요구사항은 PRD
 > 갱신 규칙: 구조 변경 시 같은 커밋에서 문서 · 그림 동시 수정 (`design/diagrams.js` → `scripts/design-render.sh`)
 
 ## 1. 전체 구조
@@ -16,31 +16,37 @@
 - 데이터: 저장소 밖 `ANA_DATA_DIR/personal/`
 - 런타임 파일 수정 범위: `server.js` 연결 지점, `dashboard.html` 자리 1개 + 스크립트 2줄
 
-## 2. 에이전트 구성
+## 2. 에이전트 구성 — DeepAgents
 
 {{diagram:agent}}
 
-- 범례: 남색 = 에이전트 루프 · 흰 상자 = 루프가 쓰는 부품 · 주황 = 사람 승인 · 회색 = 미적용 항목
-- 구현 방식: Claude API(공식 SDK) 위 자체 루프 — `personal/engine.js`
-- **DeepAgents · LangChain · LangGraph: 미사용** (원본 secretary-ana 와 다른 점)
-- 루프: 모델 호출 → 도구 요청 수신 → 실행 → 결과 전달 → 재호출, 턴당 최대 24단계
-- 모델: 기본 `claude-opus-5-5` · effort `medium` · 스트리밍 · 서버 측 거절 대체(fallback)
+- 범례: 남색 = 에이전트 루프 · 흰 상자 = 루프가 쓰는 부품 · 주황 = 사람 승인 · 파랑 = 지시문 · 모델 관문
+- 런타임: **DeepAgents** (`deepagents` 1.17 · LangChain `createAgent` · LangGraph) — 턴마다 `createDeepAgent()` 로 생성, 종료 시 폐기
+- 모델 호출: `ClaudeChatModel` (`personal/deep.js`) — LangChain 채팅 모델 어댑터 → `provider.js` → Claude API 공식 SDK
+  - 본 에이전트 · 하위 에이전트 · 요약 호출 전부 경유
+  - 호출 전: 중단 여부 · 월 예산 · 턴당 호출 수(24) 확인
+  - 호출 후: 사용량 1행 기록 · 본 에이전트 글자만 화면 스트리밍
+  - Claude 전용 기능 유지: 웹 검색 서버 도구 · 거절 대체(fallback) · 워크스페이스 헤더 · effort · 프롬프트 캐시
+- 상태 보관: 세션 파일의 `deep` — LangChain 메시지 · 계획(todos) · 작업 파일 · 요약 이후 구간
+- 화면용 기록: 세션 파일의 `messages` (Claude API 모양) — 요약과 무관하게 전체 유지
 
-| 에이전트 부품 | 적용 | 위치 · 방식 |
-|---|---|---|
-| 모델 ⇄ 도구 반복 루프 | 적용 (자체 구현) | `engine.js` `turn()` |
-| 지시문 | 적용 | `instructions.js` — 고정부(캐시) + 가변부(날짜 · 세션 · 기억 · 연결 · 세션 목록) |
-| 프롬프트 캐시 | 적용 | 지시문 고정부 + 요청 단위 `cache_control` |
-| 도구 입력 검증 | 적용 | 실행 전 스키마 검사, 실패는 오류 결과로 반환 |
-| 끊긴 도구 호출 복구 | 적용 | 재시작 시 결과 없는 요청을 "중단됨"으로 보정 |
-| 사람 승인 (HITL) | 적용 | 쓰기 도구 · 기억 저장 → 승인 카드 |
-| 세션 생성 (다른 세션에 일 맡기기) | 적용 | `sessions__create` — 새 세션 + 첫 지시, 같은 루프로 실행 |
-| 기억 | 적용 | `memory__save` · `memory__forget` — 전 세션 공유 |
-| 파일 접근 | 적용 (연결) | `files` 연결 — 지정 폴더 내부만, 기본 꺼짐 |
-| 계획(todo) 도구 | 미적용 | — |
-| 대화 요약 · 압축 | 미적용 | 2단계 예정 |
-| 격리된 하위 에이전트 (task) | 미적용 | 세션 생성으로 대신 |
-| 구조화 출력 검증 | 부분 | 아침 묶음 카드(JSON)만 |
+| 부품 | 제공 | 적용 | 위치 · 방식 |
+|---|---|---|---|
+| 모델 ⇄ 도구 반복 루프 | DeepAgents | 적용 | `engine.js` `turn()` → `agent.stream()` |
+| 계획 도구 `write_todos` | LangChain `todoListMiddleware` | 적용 | 세션별 보관 |
+| 작업 파일 `ls` · `read_file` · `write_file` · `edit_file` · `delete` · `glob` · `grep` | DeepAgents FilesystemMiddleware | 적용 | 가상 파일 — 세션 상태에만 저장, 실제 디스크 아님 |
+| 하위 에이전트 `task` | DeepAgents SubAgentMiddleware | 적용 | 범용 1종 · 같은 도구 · `task` 재호출 불가 |
+| 대화 요약 | DeepAgents SummarizationMiddleware | 적용 | 약 17만 토큰 초과 시 앞부분 요약 · 최근 6개 유지 |
+| 끊긴 도구 호출 정리 | DeepAgents patchToolCalls | 적용 | + 재시작 시 화면 기록 보정(`repair`) |
+| 큰 입력 · 도구 결과 내보내기 | DeepAgents | 적용 | 매우 긴 메시지는 작업 파일로 옮기고 미리보기만 전달 |
+| 지시문 | 자체 | 적용 | `instructions.js` — 고정부(캐시) + 가변부(본 에이전트만) |
+| 우리 도구 | 자체 | 적용 | 내장 4 + 연결 도구 — LangChain `tool()` 로 등록, 순차 실행 |
+| 사람 승인 | 자체 | 적용 | 도구 함수 안에서 승인 카드 대기 (DeepAgents `interruptOn` 미사용) |
+| 프롬프트 캐시 | 자체 | 적용 | 모델 관문에서 `cache_control` |
+| 모델 통제(예산 · 호출 수 · 사용량) | 자체 | 적용 | 모델 관문 |
+| `ChatAnthropic` (LangChain 기본 Claude 모델) | LangChain | 미사용 | 자체 어댑터로 대체 — Claude 전용 기능 · 테스트 경로 일치 목적 |
+| 체크포인터 · 스킬 · 메모리 파일(AGENTS.md) | DeepAgents | 미사용 | — |
+| 아침 묶음 | 자체 | 적용 | 에이전트 아님 — 모델 1회 호출 (`brief.js`) |
 
 ## 3. 한 턴의 흐름
 
@@ -48,10 +54,10 @@
 
 - 범례: 번호 = 처리 순서 · 파랑 = 일반 흐름 · 초록 = 종료 경로 · 주황 = 사람 승인 · 점선 = 스트리밍
 1. 메시지 수신 — 화면 선반영, 첨부는 사전 업로드 후 id 참조
-2. 예산 · 준비 — 월 한도 도달 시 호출 중단 · 지시문 조립
-3. 모델 호출 — 스트리밍(SSE) · 숨은 표시 `<<r:이모지:표정>>` → 반응 · 타이리 표정
-4. 도구 실행 — 입력 검증 → 읽기 즉시 / 쓰기 승인 후 → 결과 전달 → 3 반복
-5. 답 저장 — 세션 파일 기록 · 호출당 사용량 1행(토큰 수만)
+2. 준비 — 세션의 DeepAgents 상태 복원 · 지시문 조립 · 에이전트 생성
+3. 모델 호출 — 모델 관문(예산 · 호출 수 확인) · 스트리밍(SSE) · 숨은 표시 `<<r:이모지:표정>>` → 반응 · 타이리 표정
+4. 도구 실행 — 우리 도구(입력 검증 → 읽기 즉시 / 쓰기 승인 후) · 계획 · 작업 파일 · 하위 에이전트 → 결과 전달 → 3 반복
+5. 답 저장 — 단계마다 세션 파일 기록(화면용 기록 + DeepAgents 상태) · 호출당 사용량 1행(토큰 수만)
 
 ## 4. 세션 · 기억 · 먼저 말 걸기
 
@@ -102,7 +108,7 @@
 |---|---|
 | `secrets.json` | 모델 키 · 키/토큰 등록부 |
 | `settings.json` · `owner.json` | 설정 · 주인 계정 |
-| `sessions/<id>.json` | 대화 기록 |
+| `sessions/<id>.json` | 대화 기록 · DeepAgents 상태(계획 · 작업 파일 · 요약) |
 | `memory.json` | 기억 |
 | `usage.jsonl` | 호출별 토큰 수 (내용 없음) |
 | `attachments/` | 첨부 파일 |
@@ -120,7 +126,7 @@
 |---|---|
 | 쓰기 승인 | 쓰기 도구 · 기억 저장 = 사람 승인 후 실행 |
 | 비용 | 월 예산 한도 — 도달 시 모델 호출 중단 (대화 · 아침 묶음 공통) |
-| 폭주 | 턴당 24단계 · 도구 결과 길이 상한 |
+| 폭주 | 턴당 모델 호출 24회(하위 에이전트 · 요약 포함) · 도구 결과 길이 상한 |
 | 파일 | 지정 폴더 실경로 검사 · 민감 파일명 거부 · 덮어쓰기 없음 |
 | 웹 | 사설 · 내부 주소 거부 |
 | 비밀값 | 데이터 폴더 한정 · 화면 끝 4자만 |
@@ -143,7 +149,8 @@
 |---|---|
 | `server.js` | 연결 지점 — 개인 에이전트 API 를 런타임 앞에 배치 |
 | `personal/index.js` | `/api/personal/*` 경로 · 주인 확인 · 화면용 변환 · SSE |
-| `personal/engine.js` | 에이전트 루프 · 도구 실행 · 승인 대기 · 중단 복구 |
+| `personal/engine.js` | DeepAgents 실행 · 도구 등록과 승인 대기 · 모델 통제 · 상태 저장 · 중단 복구 |
+| `personal/deep.js` | 모델 관문 `ClaudeChatModel` · LangChain ⇄ Claude API 메시지 변환 |
 | `personal/provider.js` | Claude API 호출 · 오류 문구 · 단가표 · 연습용 가짜 모델 |
 | `personal/instructions.js` | 지시문 (고정부 + 가변부) |
 | `personal/connectors.js` | 연결 로더 · 도구 목록 · 켜기/끄기 · 비밀값 전달 |
@@ -154,7 +161,7 @@
 
 ## 10. 미적용 · 예정
 
-- 대화 요약 · 압축, 영어 화면 (2단계)
+- 영어 화면 (2단계)
 - Google 로그인 공통부 · Gmail · Calendar 연결 (3단계)
 - 감시 · 알림 · 조용한 시간 (4단계)
-- 계획 도구 · 격리된 하위 에이전트 · DeepAgents 전환: 미정
+- 전용 하위 에이전트(조사 · 글쓰기 등 역할별) · 계획/작업 파일의 화면 표시: 미정

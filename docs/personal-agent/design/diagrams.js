@@ -16,7 +16,7 @@ function overview() {
   s += BB(btn, { tone: 'o', title: 'ANA 채팅 버튼', fs: 15 });
   s += F(520, 64, 330, 406, '서버 — server.js (Node 한 프로세스)', 'o');
   const pa = bx(540, 110, 290, 130), con = bx(540, 280, 290, 44), rt = bx(540, 348, 290, 102);
-  s += BB(pa, { tone: 'n', title: 'personal/ — 개인 에이전트', sub: '에이전트 루프 · 세션 · 기억\n사용량 · 예산 · 아침 묶음', fs: 16 });
+  s += BB(pa, { tone: 'n', title: 'personal/ — 개인 에이전트', sub: 'DeepAgents 루프 · 세션 · 기억\n사용량 · 예산 · 아침 묶음', fs: 16 });
   s += BB(con, { tone: 's', title: 'connectors/ — 연결(도구)' });
   s += BB(rt, { tone: 's', title: 'ANA 런타임', sub: 'channel-core.js · dashboard-api.js\n탭 · tmux 채널' });
   const api = bc(1050, 128, 40); s += C(1050, 128, 40, 'Claude API', '상용 API', 'a');
@@ -43,11 +43,11 @@ function turn() {
   const b1 = bx(20, 120, 200, 72), b2 = bx(280, 120, 200, 72), b3 = bx(540, 120, 220, 72), b5 = bx(960, 120, 220, 72);
   const st = bx(280, 320, 200, 72), b4 = bx(540, 320, 220, 72), ap = bx(820, 320, 200, 72), fl = bx(960, 416, 220, 64);
   s += BB(b1, { tone: 's', title: '메시지 수신', sub: '글 · 첨부(이미지 · PDF)' });
-  s += BB(b2, { tone: 's', title: '예산 · 준비', sub: '월 한도 확인 · 지시문 조립' });
-  s += BB(b3, { tone: 'n', title: '모델 호출', sub: 'Claude API 스트리밍', fs: 16 });
+  s += BB(b2, { tone: 's', title: '준비', sub: '상태 복원 · 에이전트 생성' });
+  s += BB(b3, { tone: 'n', title: '모델 호출', sub: '모델 관문 → Claude API', fs: 16 });
   s += BB(b5, { tone: 'g', title: '답 저장', sub: '세션에 기록 · 사용량 한 줄' });
   s += BB(st, { tone: 'c', title: '화면 스트리밍', sub: '글자 · 반응 이모지 · 표정' });
-  s += BB(b4, { tone: 's', title: '도구 실행', sub: '내장 도구 · 연결 도구' });
+  s += BB(b4, { tone: 's', title: '도구 실행', sub: '우리 도구 · 계획 · 파일 · task' });
   s += BB(ap, { tone: 'o', title: '승인 카드', sub: '쓰기 도구 · 기억 저장' });
   s += D(960, 240, 220, 64, 'sessions/<id>.json', 'usage.jsonl', 's');
   [b1, b2, b3, b4, b5].forEach((b, i) => { s += N(b.x + 18, b.y + 18, String(i + 1), i === 4 ? 'g' : 'a'); });
@@ -73,7 +73,7 @@ function connectors() {
   const ld = bx(430, 96, 240, 104), reg = bx(430, 270, 240, 64), en = bx(760, 96, 200, 104), ap = bx(760, 270, 200, 64);
   s += BB(ld, { tone: 'n', title: '로더', sub: 'personal/connectors.js\n검사 · 이름 <id>__<도구>', fs: 16 });
   s += BB(reg, { tone: 'a', title: '키 · 토큰 등록부', sub: '값 재표시 없음 · 권한 600' });
-  s += BB(en, { tone: 's', title: '엔진', sub: '켜진 연결의 도구만\n모델에 전달' });
+  s += BB(en, { tone: 's', title: '엔진', sub: '켜진 연결의 도구만\nDeepAgents 에 등록' });
   s += BB(ap, { tone: 'o', title: '승인 카드', sub: '쓰기 도구' });
   const api = bc(1090, 148, 50), ext = bc(1090, 302, 50);
   s += C(1090, 148, 50, 'Claude API', '도구 선택', 'a') + C(1090, 302, 50, '바깥 서비스', '웹 · 메일 …', 'n');
@@ -105,27 +105,27 @@ function data() {
   return R('pa-data', s + w, '코드와 문서는 공개 저장소에, 대화 · 키 · 사용량 · 첨부는 이 머신의 데이터 폴더에만 둔다.');
 }
 
-// 2. 에이전트 구성 — 루프와 그 부품. DeepAgents 라이브러리는 쓰지 않는다(직접 짠 루프)
+// 2. 에이전트 구성 — DeepAgents 가 루프를 돌리고, 모델 호출은 우리 관문(ClaudeChatModel)을 지난다
 function agent() {
   K.setId('pa-agent'); let s = '', w = '';
   const me = bc(82, 270, 46); s += C(82, 270, 46, '사람', '주인 한 명', 'o');
   const fr = bx(230, 50, 600, 420);
-  s += F(fr.x, fr.y, fr.w, fr.h, '개인 에이전트(타이리) — 자체 구현 에이전트 루프 · DeepAgents 미사용', 'o');
+  s += F(fr.x, fr.y, fr.w, fr.h, 'DeepAgents 런타임 — 턴마다 생성 (createDeepAgent · LangGraph)', 'o');
   const loop = bx(250, 96, 560, 64);
-  s += BB(loop, { tone: 'n', title: '에이전트 루프', sub: 'personal/engine.js · 모델 호출 ↔ 도구 실행 · 최대 24단계', fs: 16 });
-  const pil = [['지시문', 'instructions.js · 캐시'], ['도구', '내장 4 · 연결 · 웹 검색'], ['세션 생성', '새 세션 · 첫 지시'], ['기억 · 파일', '기억 · files · notes']]
+  s += BB(loop, { tone: 'n', title: '에이전트 루프', sub: '모델 호출 ↔ 도구 실행 · 턴당 모델 호출 최대 24회', fs: 16 });
+  const pil = [['지시문', '고정부 + 가변부'], ['우리 도구', '내장 4 · 연결'], ['계획 · 작업 파일', 'write_todos · 파일 7종'], ['하위 에이전트', 'task · 범용 1종']]
     .map(([t, sub], i) => { const b = bx(250 + i * 144, 232, 128, 72); s += BB(b, { tone: i ? 's' : 'a', title: t, sub, fs: 14, sfs: 12 }); return b; });
-  [['사람 승인', '쓰기 도구 · 기억 저장', 'o'], ['계획 도구', '미적용', 'm'], ['대화 요약 · 압축', '미적용 — 2단계 예정', 'm']]
-    .forEach(([t, sub, tone], i) => { s += B(250 + i * 192, 372, 176, 72, { tone, title: t, sub, fs: 14, sfs: 12 }); });
-  const api = bc(1050, 112, 44); s += C(1050, 112, 44, 'Claude API', 'Opus 5.5', 'a');
-  const data = bx(930, 210, 240, 96); s += DB(930, 210, 240, 96, '데이터 폴더', '세션 · 기억 · 메모', 'm');
-  const sub = bx(930, 372, 240, 72); s += BB(sub, { tone: 's', title: '새 세션', sub: '같은 루프 · 같은 기억 · 별도 대화' });
+  const low = [['사람 승인', '쓰기 도구 · 기억 저장', 'o'], ['대화 요약', '약 17만 토큰 초과 시', 's'], ['모델 관문', 'ClaudeChatModel\n예산 · 호출 수 · 사용량', 'a']]
+    .map(([t, sub, tone], i) => { const b = bx(250 + i * 192, 372, 176, 76); s += BB(b, { tone, title: t, sub, fs: 14, sfs: 12 }); return b; });
+  const sub = bx(930, 76, 240, 72); s += BB(sub, { tone: 's', title: '새 세션', sub: '같은 구성 · 같은 기억 · 별도 대화' });
+  const data = bx(930, 210, 240, 96); s += DB(930, 210, 240, 96, '데이터 폴더', '세션(대화 · 계획 · 작업 파일)', 'm');
+  const api = bc(1050, 410, 46); s += C(1050, 410, 46, 'Claude API', '공식 SDK', 'a');
   w += W(me, 'r', fr, 'l', { k: 'o', both: true, t: '대화 · SSE', ty: -12 });
-  w += W(loop, 'r', api, 'l', { k: 'a', both: true, ka: 0.25, t: '모델 호출' });
   pil.forEach((b, i) => { w += i ? W(loop, 'b', b, 't', { k: 'c', both: true, ka: (64 + i * 144) / 560 }) : W(b, 't', loop, 'b', { k: 'a', kb: 64 / 560 }); });
+  w += W(fr, 'r', sub, 'l', { k: 'c', ka: 62 / 420, t: '생성' });
   w += W(fr, 'r', data, 'l', { k: 'n', both: true, ka: 208 / 420, t: '읽기 · 쓰기' });
-  w += W(fr, 'r', sub, 'l', { k: 'c', ka: 358 / 420, t: '생성' });
-  return R('pa-agent', s + w, '개인 에이전트는 Claude API 위에 직접 구현한 루프이며 지시문, 도구, 세션 생성, 기억과 파일을 쓴다. DeepAgents 라이브러리, 계획 도구, 대화 요약은 적용하지 않았다.');
+  w += W(low[2], 'r', api, 'l', { k: 'a', both: true, t: '모델 호출', tx: 10 });
+  return R('pa-agent', s + w, '에이전트 루프는 DeepAgents 가 돌린다. 지시문, 우리 도구, 계획과 작업 파일, 하위 에이전트를 쓰며, 모든 모델 호출은 모델 관문을 지나 Claude API 로 간다. 쓰기는 사람 승인을 거치고 긴 대화는 요약된다.');
 }
 
 module.exports = { overview, agent, turn, connectors, data };

@@ -1,11 +1,18 @@
 'use strict';
 // 개인 에이전트 엔진 — 세션마다 한 번에 한 턴: 대화 → 모델 → 도구 → … → 답변.
+// 루프(모델 ⇄ 도구 반복 · 계획 · 가상 파일 · 하위 에이전트 · 요약)는 DeepAgents 가 돌린다. 이 파일은 그 앞뒤를 맡는다:
+// 도구 실행과 승인, 모델 호출 통제(예산 · 호출 수 · 사용량), 세션에 남기기, 화면으로 알리기.
 // 에이전트는 하나이고 세션은 여럿이다. 세션은 주제·미션만 다르고 기억·도구·권한은 모두 같이 쓴다.
 const { explain, costUsd } = require('./provider');
 const { MAIN } = require('./store');
 const { checkInput } = require('./connectors');
+const { createDeepAgent } = require('deepagents');
+const { todoListMiddleware } = require('langchain');
+const { tool } = require('@langchain/core/tools');
+const { ToolMessage } = require('@langchain/core/messages');
+const { ClaudeChatModel, toLc, toClaude, human, toStored, fromStored, textOf } = require('./deep');
 
-const MAX_STEPS = 24;          // 한 턴 안의 모델 호출 수 한도(도구를 끝없이 부르지 않게)
+const MAX_STEPS = 24;          // 한 턴 안의 모델 호출 수 한도(하위 에이전트 · 요약 호출 포함)
 const MAX_RESULT_CHARS = 60_000;
 
 // 에이전트 자신의 도구 — 연결이 아니라 엔진이 직접 처리한다. 모든 세션에서 쓸 수 있다.
@@ -112,53 +119,124 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
   }
   const input0 = (b) => (b.input && typeof b.input === 'object' ? b.input : {});
 
-  async function turn(s, run) {
-    const provider = getProvider();
-    if (!provider) { notice(s, '모델이 아직 설정되지 않았습니다. 설정에서 키를 넣어 주세요.', 'error'); return; }
-    const settings = store.settings();
-    for (let step = 0; step < MAX_STEPS; step++) {
-      if (settings.budgetUsd > 0 && monthCost() >= settings.budgetUsd) {
-        notice(s, `이번 달 예산 한도($${settings.budgetUsd})에 닿아 멈췄습니다. System › Usage 에서 한도를 바꿀 수 있습니다.`, 'error'); return;
+  // 모델 한 번 부르기 — deepagents 가 부르는 모든 모델 호출(본 에이전트 · 하위 에이전트 · 요약)이 여기를 지난다.
+  // 예산과 호출 수를 먼저 보고, 쓴 토큰을 적고, 본 에이전트의 글자는 화면으로 흘린다.
+  class StopTurn extends Error { constructor(text, kind = 'info') { super(text); this.notice = text; this.kind = kind; } }
+  function modelCaller(s, run, settings) {
+    return async ({ system, messages, tools, main }) => {
+      const provider = getProvider();
+      let content = [], last;
+      for (;;) {
+        if (run.abort.signal.aborted) throw new StopTurn('중단했습니다.');
+        if (settings.budgetUsd > 0 && monthCost() >= settings.budgetUsd) throw new StopTurn(`이번 달 예산 한도($${settings.budgetUsd})에 닿아 멈췄습니다. System › Usage 에서 한도를 바꿀 수 있습니다.`, 'error');
+        if (++run.calls > MAX_STEPS) throw new StopTurn('한 번에 할 수 있는 단계 수를 넘어 여기서 멈췄습니다. 이어서 하려면 "계속"이라고 보내 주세요.');
+        const mid = `m_${Date.now()}_${run.calls}`;
+        // 지시문: 고정 부분(우리 것 + deepagents 의 도구 안내)은 캐시하고, 매번 바뀌는 부분은 본 에이전트에게만 뒤에 붙인다.
+        const sys = [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }, ...(main ? [run.volatile] : [])];
+        const all = tools.length ? [...tools, ...connectors.serverTools()] : [];
+        let message;
+        try {
+          message = await provider.stream({ model: settings.model, effort: settings.effort, tools: all, signal: run.abort.signal, system: sys,
+            messages: content.length ? [...messages, { role: 'assistant', content }] : messages,
+            onText: main ? (delta) => emit({ type: 'delta', id: s.id, mid, text: delta }) : undefined });
+        } catch (e) {
+          if (main) emit({ type: 'delta-end', id: s.id, mid });
+          if (run.abort.signal.aborted) throw new StopTurn('중단했습니다.');
+          const x = explain(e);
+          console.error(`[personal] model call failed (${x.code})`);
+          throw new StopTurn(x.message, 'error');
+        }
+        const u = message.usage || {};
+        store.addUsage({ at: new Date().toISOString(), session: s.id, model: message.model || settings.model, in: u.input_tokens || 0, out: u.output_tokens || 0,
+          cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0,
+          ...(u.server_tool_use && u.server_tool_use.web_search_requests ? { searches: u.server_tool_use.web_search_requests } : {}) });
+        if (main) emit({ type: 'delta-end', id: s.id, mid });
+        content = [...content, ...message.content]; last = message;
+        // 서버 쪽 도구(웹 검색)가 길어져 잠시 멈춘 턴: 지금까지의 답을 붙여 다시 보내면 이어서 한다.
+        if (message.stop_reason !== 'pause_turn') break;
       }
-      const tools = [...BUILTIN, ...connectors.toolDefs(), ...connectors.serverTools()];
-      const mid = `m_${Date.now()}_${step}`;
-      let message;
-      try {
-        message = await provider.stream({ model: settings.model, effort: settings.effort, tools, signal: run.abort.signal,
-          system: instructions({ settings, session: s, memory: store.memory(), connectors: connectors.list(), sessions: store.list(), deleted: store.deletedSessions() }),
-          messages: apiMessages(s),
-          onText: (delta) => emit({ type: 'delta', id: s.id, mid, text: delta }) });
-      } catch (e) {
-        emit({ type: 'delta-end', id: s.id, mid });
-        if (run.abort.signal.aborted) { notice(s, '중단했습니다.'); return; }
-        const x = explain(e);
-        console.error(`[personal] model call failed (${x.code})`);
-        notice(s, x.message, 'error'); return;
-      }
-      push(s, { role: 'assistant', content: message.content, model: message.model || settings.model, usage: usageOf(message.usage) });
-      const u = message.usage || {};
-      store.addUsage({ at: new Date().toISOString(), session: s.id, model: message.model || settings.model, in: u.input_tokens || 0, out: u.output_tokens || 0,
-        cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0,
-        ...(u.server_tool_use && u.server_tool_use.web_search_requests ? { searches: u.server_tool_use.web_search_requests } : {}) });
-      emit({ type: 'delta-end', id: s.id, mid }); emit({ type: 'session', id: s.id });
-      if (message.stop_reason === 'refusal') { notice(s, '이 요청은 모델의 안전 기준 때문에 답하지 못했습니다.', 'error'); return; }
-      // 서버 쪽 도구(웹 검색)가 길어져 잠시 멈춘 턴: 그대로 다시 보내면 이어서 한다.
-      if (message.stop_reason === 'pause_turn') continue;
-      const uses = message.content.filter((b) => b.type === 'tool_use');
-      if (!uses.length) { if (message.stop_reason === 'max_tokens') notice(s, '답변이 길어 중간에 끊겼습니다. "계속"이라고 보내면 이어서 씁니다.'); return; }
-      const results = [];
-      for (const b of uses) {
-        if (run.abort.signal.aborted) results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'Stopped by the user before this tool ran.' });
-        // 출력 한도에서 끊긴 도구 입력은 반쯤 잘린 채로도 그럴듯해 보인다 — 실행하지 않는다.
-        else if (message.stop_reason === 'max_tokens') results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'The tool input was cut off at the output limit. Nothing ran. Retry with a shorter input.' });
-        else results.push(await callTool(s, run, b));
-      }
-      push(s, { role: 'user', content: results });   // 한 턴의 도구 결과는 한 메시지에 모두 담는다
-      emit({ type: 'session', id: s.id });
-      if (run.abort.signal.aborted) { notice(s, '중단했습니다.'); return; }
-    }
-    notice(s, '한 번에 할 수 있는 단계 수를 넘어 여기서 멈췄습니다. 이어서 하려면 "계속"이라고 보내 주세요.');
+      // 출력 한도에서 끊긴 도구 입력은 반쯤 잘린 채로도 그럴듯해 보인다 — 실행하지 않게 걷어 낸다.
+      if (last.stop_reason === 'max_tokens') content = content.filter((b) => b.type !== 'tool_use');
+      if (main) { run.stop = last.stop_reason; run.model = last.model || settings.model; }
+      return { ...last, content };
+    };
   }
+
+  // 우리 도구(내장 + 연결)를 deepagents 가 부를 수 있는 모양으로. 실행은 한 번에 하나씩 — 승인 카드가 한 자리뿐이다.
+  function lcTools(s, run) {
+    let chain = Promise.resolve();
+    return [...BUILTIN, ...connectors.toolDefs()].map((def) => tool(async (input, config) => {
+      const id = (config && config.toolCall && config.toolCall.id) || `toolu_${Date.now()}`;
+      const job = chain.then(async () => (run.abort.signal.aborted
+        ? { content: 'Stopped by the user before this tool ran.', is_error: true }
+        : callTool(s, run, { id, name: def.name, input })));
+      chain = job.catch(() => {});
+      const r = await job;
+      return new ToolMessage({ content: r.content, tool_call_id: id, name: def.name, status: r.is_error ? 'error' : 'success' });
+    }, { name: def.name, description: def.description, schema: def.input_schema }));
+  }
+
+  // deepagents 상태(LangChain 메시지 · 가상 파일 · 할 일 · 요약 기록)를 세션에 남기고 다시 꺼낸다.
+  function loadDeep(s, upto) {
+    const d = s.deep;
+    if (!d || !Array.isArray(d.messages)) return { messages: toLc(s.messages.slice(0, upto).filter((m) => m.role === 'user' || m.role === 'assistant')) };
+    return { messages: fromStored(d.messages), ...(d.files ? { files: d.files } : {}), ...(d.todos ? { todos: d.todos } : {}) };
+  }
+  // 요약이 일어났으면(대화가 길어져 deepagents 가 앞부분을 요약으로 바꿈) 요약 + 그 뒤의 메시지만 남긴다 — 다음 턴은 거기서 이어 간다.
+  // 화면용 기록(s.messages)은 그대로 둔다.
+  function saveDeep(s, state) {
+    const ev = state._summarizationEvent;
+    const messages = ev && ev.summaryMessage ? [ev.summaryMessage, ...state.messages.slice(ev.cutoffIndex)] : state.messages;
+    s.deep = { messages: toStored(messages), files: state.files || undefined, todos: state.todos || undefined, summarized: (s.deep && s.deep.summarized) || (ev ? new Date().toISOString() : undefined) };
+  }
+  // 새로 생긴 LangChain 메시지를 화면용 대화 기록(Claude API 모양)에 옮긴다.
+  function show(s, run, m) {
+    const type = m.getType();
+    if (type === 'ai') {
+      const raw = m.additional_kwargs && m.additional_kwargs.raw;
+      const content = Array.isArray(raw) && raw.length ? raw : toClaude([m], (b) => [b]).messages.flatMap((x) => x.content);
+      if (content.length) push(s, { role: 'assistant', content, model: (m.additional_kwargs && m.additional_kwargs.model) || run.model, usage: usageOf(m.additional_kwargs && m.additional_kwargs.usage) });
+    } else if (type === 'tool') {
+      const block = { type: 'tool_result', tool_use_id: m.tool_call_id, content: textOf(m.content) || String(m.content || ''), ...(m.status === 'error' ? { is_error: true } : {}) };
+      const last = s.messages[s.messages.length - 1];
+      // 한 번에 부른 도구들의 결과는 한 메시지에 모은다
+      if (last && last.role === 'user' && Array.isArray(last.content) && last.content.every((b) => b.type === 'tool_result')) { last.content.push(block); store.save(s); }
+      else push(s, { role: 'user', content: [block] });
+    }
+  }
+
+  async function turn(s, run) {
+    if (!getProvider()) { notice(s, '모델이 아직 설정되지 않았습니다. 설정에서 키를 넣어 주세요.', 'error'); return; }
+    const settings = store.settings();
+    const [stable, volatile] = instructions({ settings, session: s, memory: store.memory(), connectors: connectors.list(), sessions: store.list(), deleted: store.deletedSessions() });
+    run.volatile = volatile; run.calls = 0;
+    const model = new ClaudeChatModel({ call: modelCaller(s, run, settings), expand });
+    const agent = createDeepAgent({ model, tools: lcTools(s, run), systemPrompt: stable.text, middleware: [todoListMiddleware()] });
+    const input = loadDeep(s, run.at);
+    input.messages.push(human(run.input));
+    const seen = new Set(input.messages.map((m) => m.id));
+    let final = null;
+    try {
+      const stream = await agent.stream(input, { streamMode: 'values', recursionLimit: MAX_STEPS * 6, signal: run.abort.signal });
+      for await (const state of stream) {
+        final = state;
+        for (const m of state.messages) { if (seen.has(m.id)) continue; seen.add(m.id); show(s, run, m); }
+        saveDeep(s, state); store.save(s);
+        emit({ type: 'session', id: s.id });
+      }
+    } catch (e) {
+      if (!final) { saveDeep(s, input); store.save(s); }
+      const stop = findStop(e);
+      if (stop) { notice(s, stop.notice, stop.kind); return; }
+      if (run.abort.signal.aborted) { notice(s, '중단했습니다.'); return; }
+      throw e;
+    }
+    if (run.abort.signal.aborted) { notice(s, '중단했습니다.'); return; }
+    if (run.stop === 'refusal') notice(s, '이 요청은 모델의 안전 기준 때문에 답하지 못했습니다.', 'error');
+    else if (run.stop === 'max_tokens') notice(s, '답변이 길어 중간에 끊겼습니다. "계속"이라고 보내면 이어서 씁니다.');
+  }
+  // deepagents 가 감싼 오류 안에서 우리가 던진 멈춤을 찾는다.
+  const findStop = (e) => { for (let x = e, i = 0; x && i < 6; x = x.cause, i++) if (x.notice && x.kind) return x; return null; };
   const usageOf = (u) => (u ? { in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens || 0, cached: u.cache_read_input_tokens || 0 } : undefined);
 
   // 세션에 말 걸기. 그 세션이 이미 답하는 중이면 거절한다(busy).
@@ -170,7 +248,9 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
     running.set(id, run);
     const atts = attachments.map((x) => store.attachment(x)).filter(Boolean).map((m) => ({ type: 'attachment', id: m.id, name: m.name, kind: m.kind }));
     // 첨부가 있으면 내용 블록으로: 첨부 먼저, 글은 뒤에
-    push(s, { role: 'user', content: atts.length ? [...atts, { type: 'text', text: String(text) || '(첨부를 봐 주세요)' }] : String(text), ...(from === 'agent' ? { from: 'agent' } : {}) });
+    run.input = atts.length ? [...atts, { type: 'text', text: String(text) || '(첨부를 봐 주세요)' }] : String(text);
+    run.at = s.messages.length;   // 이 말 앞까지가 지난 대화
+    push(s, { role: 'user', content: run.input, ...(from === 'agent' ? { from: 'agent' } : {}) });
     emit({ type: 'session', id }); emit({ type: 'sessions' });
     const done = turn(s, run).catch((e) => { console.error('[personal] turn failed:', e && e.message); notice(s, '답변을 만들지 못했습니다.', 'error'); })
       .finally(() => { running.delete(id); emit({ type: 'session', id }); emit({ type: 'sessions' }); });

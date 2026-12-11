@@ -345,12 +345,14 @@ test('first meeting: with nothing remembered the agent is told to interview, and
   t.provider.stream = async (a) => { seen.push(a.system.map((b) => b.text).join('\n')); return orig(a); };
   const pend = async () => { await until(() => t.api.store.load('main').pending); return t.api.store.load('main').pending; };
   const r1 = await t.api.engine.send('main', 'hello');
+  await until(() => seen.length);
   assert.match(seen[0], /Get to know them with a short interview/);
   const p1 = await pend(); assert.match(p1.preview, /기억해 둘까요\?[\s\S]*Runs a small bakery/);
   assert.equal(t.api.store.memory().length, 0);                                   // 묻는 동안에는 아직 남지 않는다
   await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: 'toolu_m1', ok: true } }); await r1.done;
   assert.deepEqual(t.api.store.memory().map((m) => m.text), ['Runs a small bakery']);
   const r2 = await t.api.engine.send('main', 'short answers please');
+  await until(() => seen.length >= 3);
   assert.ok(!/short interview/.test(seen.at(-1)));                                 // 아는 것이 생기면 인터뷰 지시는 빠진다
   await pend(); await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: 'toolu_m2', ok: false } }); await r2.done;
   assert.equal(t.api.store.memory().length, 1);                                   // 아니라고 하면 남지 않는다
@@ -386,5 +388,91 @@ test('morning brief: off by default; makes cards from real facts with the light 
   await request(t.api, 'POST', '/api/personal/settings', { body: { budgetUsd: 0.01 } });
   const stopped = await request(t.api, 'POST', '/api/personal/brief/run', { body: {} });
   assert.equal(stopped.code, 409); assert.match(stopped.json.error, /예산/); assert.equal(seen.length, 2);   // 한도에 닿으면 모델을 부르지 않는다
+  t.close();
+});
+
+// ---- DeepAgents 가 실제로 루프를 돌리는지 ----
+test('deepagents runs the loop: its planning, file and sub-agent tools reach the model next to ours', async () => {
+  const t = make({ script: [text('ok')] });
+  await (await t.api.engine.send('main', 'hi')).done;
+  const names = t.provider.calls[0].tools.map((x) => x.name);
+  for (const n of ['write_todos', 'task', 'ls', 'read_file', 'write_file', 'edit_file', 'sessions__create', 'memory__save', 'notes__add', 'web_search']) assert.ok(names.includes(n), `${n} missing: ${names.join(', ')}`);
+  assert.equal(t.provider.calls[0].messages.at(-1).role, 'user');
+  t.close();
+});
+
+test('deepagents state survives between turns: todos and scratch files are kept with the session', async () => {
+  const t = make({ script: [
+    [...use('write_todos', { todos: [{ content: 'book flights', status: 'in_progress' }] }, 'toolu_td'), ...use('write_file', { file_path: '/plan.md', content: 'Day 1: arrive' }, 'toolu_wf')],
+    text('noted'), use('read_file', { file_path: '/plan.md' }, 'toolu_rf'), text('read it')] });
+  await (await t.api.engine.send('main', 'plan it')).done;
+  let s = t.api.store.load('main');
+  assert.equal(s.deep.todos[0].content, 'book flights');
+  assert.ok(s.deep.files['/plan.md']);
+  assert.deepEqual(s.messages.filter((m) => m.role !== 'notice').map((m) => m.role), ['user', 'assistant', 'user', 'assistant']);   // 화면 기록: 말 → 도구 요청 → 결과 둘(한 메시지) → 답
+  assert.equal(s.messages[2].content.length, 2);
+  await (await t.api.engine.send('main', 'what was day 1?')).done;
+  s = t.api.store.load('main');
+  const read = s.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).find((b) => b.type === 'tool_result' && b.tool_use_id === 'toolu_rf');
+  assert.match(read.content, /Day 1: arrive/);                        // 다음 턴에서도 파일이 그대로 읽힌다
+  assert.equal(t.provider.calls[2].messages.length, 5);               // 지난 턴의 대화가 그대로 이어져 간다
+  t.close();
+});
+
+test('a sub-agent (task tool) runs through the same model gate: counted in usage, not streamed to the screen', async () => {
+  const t = make({ script: [use('task', { description: 'Find three facts', subagent_type: 'general-purpose' }, 'toolu_task'), text('fact A, fact B, fact C'), text('Here are the facts.')] });
+  const events = []; t.api.store; const orig = t.provider.stream.bind(t.provider); const streamed = [];
+  t.provider.stream = async (a) => { streamed.push(typeof a.onText === 'function'); return orig(a); };
+  await (await t.api.engine.send('main', 'research')).done;
+  assert.deepEqual(streamed, [true, false, true]);                                   // 가운데가 하위 에이전트의 호출
+  assert.ok(!t.provider.calls[1].tools.some((x) => x.name === 'task'));              // 하위 에이전트는 또 다른 에이전트를 낳지 못한다
+  assert.equal(t.api.store.usage(0).filter((u) => u.session === 'main').length, 3);  // 세 번 모두 사용량에 잡힌다
+  const s = t.api.store.load('main');
+  const res = s.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).find((b) => b.type === 'tool_result' && b.tool_use_id === 'toolu_task');
+  assert.match(res.content, /fact A/);
+  t.close();
+});
+
+test('a session saved before deepagents is carried over, and the step limit still stops a runaway turn', async () => {
+  const loop = Array.from({ length: 40 }, (_, i) => use('sessions__list', {}, `toolu_l${i}`));
+  const t = make({ script: [text('carried'), ...loop] });
+  const s0 = t.api.store.load('main');
+  s0.messages.push({ role: 'user', content: 'old question', at: 'x' }, { role: 'assistant', content: [{ type: 'text', text: 'old answer' }, { type: 'tool_use', id: 'toolu_old', name: 'sessions__list', input: {} }], at: 'x' },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_old', content: '{}' }], at: 'x' }, { role: 'assistant', content: [{ type: 'text', text: 'done' }], at: 'x' });
+  t.api.store.save(s0);
+  await (await t.api.engine.send('main', 'and now?')).done;
+  const sent = t.provider.calls[0].messages;
+  assert.deepEqual(sent.map((m) => m.role), ['user', 'assistant', 'user', 'assistant', 'user']);
+  assert.equal(sent[1].content[1].id, 'toolu_old'); assert.equal(sent[2].content[0].tool_use_id, 'toolu_old');
+  await (await t.api.engine.send('main', 'loop')).done;
+  const s = t.api.store.load('main');
+  assert.match(s.messages.at(-1).text, /단계 수를 넘어/);
+  assert.equal(t.provider.calls.length, 1 + 24);
+  await (await t.api.engine.send('main', 'still fine?')).done;                        // 멈춘 뒤에도 대화가 이어진다
+  assert.equal(t.api.store.load('main').messages.filter((m) => m.role === 'notice' && /만들지 못했습니다/.test(m.text)).length, 0);
+  t.close();
+});
+
+test('a long conversation is summarised by deepagents, and the next turn continues from the summary', async () => {
+  const t = make({ script: [] });
+  const calls = [];
+  t.provider.stream = async (a) => {       // 도구 없이 오는 호출이 요약 호출이다
+    const summary = !(a.tools || []).length;
+    calls.push({ summary, text: a.messages.flatMap((m) => m.content.map((b) => b.text || '')).join('\n'), n: a.messages.length });
+    return { content: text(summary ? 'SUMMARY: they talked about the trip' : 'ok'), stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, model: 'mock' };
+  };
+  for (let i = 0; i < 14; i++) await (await t.api.engine.send('main', `question-${i} ` + 'x'.repeat(60000))).done;   // 한 번에 약 1.5만 토큰씩
+  const at = calls.findIndex((c) => c.summary);
+  assert.ok(at > 0, 'no summary call happened');
+  assert.match(calls[at + 1].text, /SUMMARY: they talked/); assert.ok(!calls[at + 1].text.includes('question-0 '));   // 앞부분은 요약으로 바뀌어 간다
+  assert.ok(calls[at + 1].n < calls[at - 1].n);
+  const s = t.api.store.load('main');
+  assert.ok(s.deep.summarized);
+  assert.equal(s.messages.filter((m) => m.role === 'user').length, 14);            // 화면 기록은 그대로
+  const before = calls.length;
+  await (await t.api.engine.send('main', 'and then?')).done;
+  const next = calls[before];
+  assert.equal(next.summary, false); assert.match(next.text, /SUMMARY: they talked/); assert.ok(!next.text.includes('question-0 '));   // 다음 턴도 요약에서 이어 간다
+  assert.equal(t.api.store.usage(0).filter((u) => u.session === 'main').length, calls.length);   // 요약 호출도 사용량에 잡힌다
   t.close();
 });

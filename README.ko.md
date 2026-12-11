@@ -15,7 +15,7 @@ npm start        # → http://127.0.0.1:8809  → Work
 
 처음 열면 Claude API 키를 붙여 넣습니다(또는 머신에 이미 있는 자격: `ant auth login`, `ANTHROPIC_API_KEY`). 키는 확인한 뒤 데이터 폴더(`ANA_DATA_DIR`, 기본 `.ana/`, 권한 600)에만 저장하고 다시 보여 주지 않습니다. `PERSONAL_PROVIDER=mock npm start` 는 바깥으로 아무것도 보내지 않는 연습 모드입니다. tmux 와 코딩 에이전트 CLI 는 ANA 채팅을 쓸 때만 필요합니다.
 
-개인 에이전트는 Claude API 를 부르고(내 API 계정으로 과금), ANA 채팅은 코딩 에이전트의 로그인(구독)을 씁니다. 계획과 설계: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md).
+개인 에이전트는 [DeepAgents](https://github.com/langchain-ai/deepagentsjs) 위에서 돌고(계획 · 작업 파일 · 하위 에이전트 · 요약) Claude API 를 부르며(내 API 계정으로 과금), ANA 채팅은 코딩 에이전트의 로그인(구독)을 씁니다. 계획과 설계: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md).
 
 **라이선스.** 코드는 ANA 와 같은 AGPL-3.0 입니다. `personal/tyri/` 의 캐릭터 **타이리 (Tyri)** — Tyri Pixel Avatar by Taeyoung Kim (tykimos) — 는 따로 개인·비상업 라이선스를 따릅니다. [personal/tyri/ATTRIBUTION.md](personal/tyri/ATTRIBUTION.md) 를 보세요. 그 조건이 맞지 않으면 폴더를 지우면 됩니다.
 
