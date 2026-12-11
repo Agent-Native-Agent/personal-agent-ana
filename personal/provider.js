@@ -71,8 +71,16 @@ function mockProvider({ script } = {}) {
   return {
     id: 'mock', calls,
     async check() { return true; },
-    async stream({ messages, tools, signal, onText }) {
+    async stream({ messages, tools, signal, onText, system }) {
       calls.push({ messages: JSON.parse(JSON.stringify(messages)), tools });
+      // 연습 모드의 아침 묶음: 받은 사실(세션·할 일)로 카드를 꾸민다
+      if (!script && Array.isArray(system) && /morning brief/.test(system[0].text || '')) {
+        let f = {}; try { f = JSON.parse(messages[0].content); } catch {}
+        const cards = [...(f.sessions || []).filter((x) => x.id !== 'main').slice(0, 2).map((x) => ({ emoji: '🧭', title: x.title, body: x.daysLeft != null ? `${x.daysLeft}일 남았어요. 다음에 정할 것을 같이 볼까요?` : '이어서 할까요?', session: x.id, starter: '다음에 뭘 정하면 돼?' })),
+          ...(f.todos || []).slice(0, 1).map((x) => ({ emoji: '✅', title: '오늘 할 일', body: x, session: 'main', starter: '오늘 할 일 정리해 줘' })),
+          { emoji: '🙋', title: '요즘 챙기는 일을 알려 주세요', body: '연습 모드 카드입니다 — 모델 키를 넣으면 실제 내용으로 만듭니다.', session: 'main', starter: '나에 대해 알려 줄게' }];
+        return { content: [{ type: 'text', text: JSON.stringify(cards) }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, model: 'mock' };
+      }
       const step = script && script[n++];
       const last = messages[messages.length - 1];
       let content;

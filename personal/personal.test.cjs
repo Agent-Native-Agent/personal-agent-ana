@@ -95,6 +95,7 @@ test('the agent can open a session and start work in it; sessions share memory a
   const t = make({ script: [
     use('sessions__create', { title: 'Trip', mission: 'Plan the trip', kickoff: 'Draft a plan' }),
     use('memory__save', { text: 'Prefers short answers' }), text('세션을 열었습니다.'), text('계획 초안입니다.')] });
+  t.api.store.saveSettings({ memoryConfirm: false });   // 이 테스트는 묻지 않고 기억한다(묻는 흐름은 아래 '첫 만남' 테스트)
   await (await t.api.engine.send('main', '여행 계획 세션 만들어 줘')).done;
   await until(() => t.api.store.list().some((s) => s.createdBy === 'agent' && !t.api.engine.busy(s.id) && t.api.store.load(s.id).messages.length >= 2));
   const made = t.api.store.list().find((s) => s.createdBy === 'agent');
@@ -320,5 +321,70 @@ test('design: the document and its light and dark diagrams are served to the own
   assert.deepEqual(names, ['overview', 'turn', 'connectors', 'data']);
   for (const n of names) { assert.match(r.json.diagrams[n].light, /^<svg /); assert.match(r.json.diagrams[n].dark, /^<svg /); assert.notEqual(r.json.diagrams[n].light, r.json.diagrams[n].dark); }
   assert.ok(!/<script|javascript:|https?:\/\/(?!www\.w3\.org)/i.test(JSON.stringify(r.json.diagrams)));   // 그림은 바깥 것을 끌어오지 않는다
+  t.close();
+});
+
+test('a deleted session is gone for the agent too: the live list and the deletion are in its instructions', async () => {
+  const t = make({ script: [text('ok'), text('ok')] });
+  const made = (await request(t.api, 'POST', '/api/personal/sessions', { body: { title: 'Trip plan', mission: 'plan a trip' } })).json.session;
+  const orig = t.provider.stream.bind(t.provider); const seen = [];
+  t.provider.stream = async (a) => { seen.push(a.system.map((b) => b.text).join('\n')); return orig(a); };
+  await (await t.api.engine.send('main', 'hi')).done;
+  assert.match(seen[0], /Sessions that exist right now[\s\S]*"Trip plan" \[/);
+  assert.equal((await request(t.api, 'DELETE', `/api/personal/sessions/${made.id}`, { body: {} })).code, 200);
+  await (await t.api.engine.send('main', 'make it again')).done;
+  assert.ok(!/- "Trip plan" \[/.test(seen[1]));                       // 목록에서 빠지고
+  assert.match(seen[1], /Recently deleted by the person: "Trip plan"/);   // 지웠다는 사실이 전해진다
+  assert.equal(seen[0].split('Today is')[0], seen[1].split('Today is')[0]);   // 캐시되는 고정 부분은 그대로
+  t.close();
+});
+
+test('first meeting: with nothing remembered the agent is told to interview, and a memory is kept only after a yes', async () => {
+  const t = make({ script: [use('memory__save', { text: 'Runs a small bakery' }, 'toolu_m1'), text('ok'), use('memory__save', { text: 'Likes short answers' }, 'toolu_m2'), text('ok'), text('ok')] });
+  const seen = []; const orig = t.provider.stream.bind(t.provider);
+  t.provider.stream = async (a) => { seen.push(a.system.map((b) => b.text).join('\n')); return orig(a); };
+  const pend = async () => { await until(() => t.api.store.load('main').pending); return t.api.store.load('main').pending; };
+  const r1 = await t.api.engine.send('main', 'hello');
+  assert.match(seen[0], /Get to know them with a short interview/);
+  const p1 = await pend(); assert.match(p1.preview, /기억해 둘까요\?[\s\S]*Runs a small bakery/);
+  assert.equal(t.api.store.memory().length, 0);                                   // 묻는 동안에는 아직 남지 않는다
+  await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: 'toolu_m1', ok: true } }); await r1.done;
+  assert.deepEqual(t.api.store.memory().map((m) => m.text), ['Runs a small bakery']);
+  const r2 = await t.api.engine.send('main', 'short answers please');
+  assert.ok(!/short interview/.test(seen.at(-1)));                                 // 아는 것이 생기면 인터뷰 지시는 빠진다
+  await pend(); await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: 'toolu_m2', ok: false } }); await r2.done;
+  assert.equal(t.api.store.memory().length, 1);                                   // 아니라고 하면 남지 않는다
+  await request(t.api, 'POST', '/api/personal/settings', { body: { memoryConfirm: false } });
+  assert.equal((await request(t.api, 'GET', '/api/personal/state')).json.settings.memoryConfirm, false);
+  t.close();
+});
+
+test('morning brief: off by default; makes cards from real facts with the light model; votes are kept; budget stops it', async () => {
+  const cards = JSON.stringify([{ emoji: '🧳', title: 'Trip: 7 weeks left', body: 'Time to fix the cities.', session: 'WILL_BE_REPLACED', starter: 'What should I decide first?' }, { emoji: '✅', title: 'Call the bank', body: 'Open todo.', session: 'nope', starter: 'Sort my todos' }, { title: '' }]);
+  const t = make({ script: [] });
+  const trip = (await request(t.api, 'POST', '/api/personal/sessions', { body: { title: 'Trip', mission: 'plan it', dueDate: '2099-01-01' } })).json.session;
+  assert.equal(trip.dueDate, '2099-01-01'); assert.ok(trip.daysLeft > 1000);
+  assert.equal((await request(t.api, 'POST', `/api/personal/sessions/${trip.id}`, { body: { dueDate: 'soon' } })).json.session.dueDate, '2099-01-01');   // 날짜 모양이 아니면 그대로
+  let v = (await request(t.api, 'GET', '/api/personal/state')).json.brief;
+  assert.deepEqual([v.enabled, v.cards.length, v.due], [false, 0, false]);
+  assert.equal((await request(t.api, 'POST', '/api/personal/brief/settings', { body: { hour: 99 } })).code, 400);
+  assert.equal((await request(t.api, 'POST', '/api/personal/brief/settings', { body: { enabled: true, hour: 0 } })).json.due, true);
+  const seen = []; t.provider.stream = async (a) => { seen.push(a); return { content: [{ type: 'text', text: 'Here you go:\n' + cards.replace('WILL_BE_REPLACED', trip.id) }], stop_reason: 'end_turn', usage: { input_tokens: 900000, output_tokens: 120 }, model: "claude-haiku-5-5" }; };
+  const r = await request(t.api, 'POST', '/api/personal/brief/run', { body: {} });
+  assert.equal(r.code, 200); assert.equal(r.json.cards.length, 2); assert.equal(r.json.due, false);
+  assert.deepEqual(r.json.cards.map((c) => c.session), [trip.id, 'main']);              // 없는 세션은 메인으로
+  assert.equal(seen[0].model, 'claude-haiku-5-5'); assert.equal(seen[0].tools.length, 0);
+  const facts = JSON.parse(seen[0].messages[0].content);
+  assert.equal(facts.sessions.find((x) => x.id === trip.id).dueDate, '2099-01-01');
+  assert.ok(t.api.store.usage(0).some((u) => u.session === 'brief' && u.in === 900000));   // 사용량에 잡힌다
+  const [a, b] = r.json.cards;
+  assert.equal((await request(t.api, 'POST', `/api/personal/brief/${a.id}/feedback`, { body: { vote: 'up' } })).json.cards[0].vote, 'up');
+  assert.equal((await request(t.api, 'POST', `/api/personal/brief/${b.id}/feedback`, { body: { vote: 'dismiss' } })).json.cards.length, 1);
+  assert.equal((await request(t.api, 'POST', '/api/personal/brief/nope/feedback', { body: { vote: 'up' } })).code, 404);
+  await request(t.api, 'POST', '/api/personal/brief/run', { body: {} });
+  assert.deepEqual(JSON.parse(seen[1].messages[0].content).liked, ['Trip: 7 weeks left']);   // 다음 묶음에 반영
+  await request(t.api, 'POST', '/api/personal/settings', { body: { budgetUsd: 0.01 } });
+  const stopped = await request(t.api, 'POST', '/api/personal/brief/run', { body: {} });
+  assert.equal(stopped.code, 409); assert.match(stopped.json.error, /예산/); assert.equal(seen.length, 2);   // 한도에 닿으면 모델을 부르지 않는다
   t.close();
 });

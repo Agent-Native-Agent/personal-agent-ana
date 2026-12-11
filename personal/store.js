@@ -29,7 +29,7 @@ function createStore({ dataDir }) {
   }
 
   // ---- 설정 ----
-  const DEFAULTS = { model: 'claude-opus-5-5', effort: 'medium', agentName: '타이리', about: '', budgetUsd: 0, connectors: {} };
+  const DEFAULTS = { model: 'claude-opus-5-5', effort: 'medium', agentName: '타이리', about: '', budgetUsd: 0, memoryConfirm: true, connectors: {} };
   const settings = () => ({ ...DEFAULTS, ...read('settings.json', {}) });
   const saveSettings = (patch) => { const s = { ...settings(), ...patch }; write('settings.json', s); return s; };
   const secrets = () => read('secrets.json', {});
@@ -97,14 +97,16 @@ function createStore({ dataDir }) {
     return s;
   }
   function save(s) { s.updatedAt = new Date().toISOString(); cache.set(s.id, s); write(sessFile(s.id), s); return s; }
-  function create({ title, mission = '', createdBy = 'user', id, greeting = '', starters = [] }) {
+  function create({ title, mission = '', createdBy = 'user', id, greeting = '', starters = [], dueDate = '' }) {
     const now = new Date().toISOString();
     return save({ id: id || newId('s'), title: String(title || '새 세션').trim().slice(0, 80) || '새 세션',
       mission: String(mission || '').trim().slice(0, 4000), createdBy, createdAt: now, updatedAt: now, messages: [], pending: null,
       // 빈 세션의 첫 화면에 보일 인사 한 줄과, 눌러서 시작할 수 있는 첫 마디들
+      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(dueDate)) ? String(dueDate) : '',   // 날짜가 정해진 일(여행 출발일 등) — 남은 날을 센다
       greeting: String(greeting || '').trim().slice(0, 200),
       starters: (Array.isArray(starters) ? starters : []).map((x) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 4) });
   }
+  const deletedSessions = () => read('deleted.json', []).filter((x) => Date.now() - Date.parse(x.at) < 7 * 864e5).map((x) => x.title);
   function ensureMain() { return load(MAIN) || create({ id: MAIN, title: '메인', createdBy: 'system' }); }
   function list() {
     ensureMain();
@@ -122,10 +124,13 @@ function createStore({ dataDir }) {
   function remove(id) {
     if (id === MAIN || !load(id)) return false;
     for (const m of load(id).messages) if (m.role === 'user' && Array.isArray(m.content)) for (const blk of m.content) if (blk.type === 'attachment') removeAttachment(blk.id);
+    // 지운 세션의 이름을 잠시 적어 둔다(최근 5개, 7일) — 에이전트가 '아직 있다'고 말하지 않게
+    const gone = [{ title: load(id).title, at: new Date().toISOString() }, ...(read('deleted.json', []))].slice(0, 5);
+    write('deleted.json', gone);
     cache.delete(id); fs.rmSync(file(sessFile(id)), { force: true }); return true;
   }
 
-  return { dir, MAIN, newId, settings, saveSettings, secrets, saveSecrets, keys, setKey, removeKey, KEY_NAME, addUsage, usage, addAttachment, attachment, attachmentData, owner, saveOwner,
+  return { dir, MAIN, newId, readJson: read, writeJson: write, settings, saveSettings, secrets, saveSecrets, keys, setKey, removeKey, KEY_NAME, addUsage, usage, addAttachment, attachment, attachmentData, deletedSessions, owner, saveOwner,
     memory, addMemory, removeMemory, load, save, create, ensureMain, list, remove };
 }
 

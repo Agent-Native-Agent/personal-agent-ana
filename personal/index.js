@@ -8,6 +8,7 @@ const path = require('node:path');
 const { createStore } = require('./store');
 const { createConnectors } = require('./connectors');
 const { createEngine } = require('./engine');
+const { createBrief } = require('./brief');
 const { instructions } = require('./instructions');
 const { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, MODELS, EFFORTS } = require('./provider');
 
@@ -47,6 +48,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
   };
 
   const engine = createEngine({ store, connectors, getProvider, instructions, emit });
+  const brief = createBrief({ store, connectors, getProvider, emit }); brief.start();
 
   // ---- 주인 확인 ----
   // 신원 헤더가 있는 배포: PERSONAL_OWNER 와 같은 계정만. 정해 두지 않았으면 처음 들어온 계정이 주인이 된다(owner.json).
@@ -128,10 +130,10 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     }
     // 서버 쪽 도구는 응답이 끝나면 더 돌지 않는다 — 결과 블록이 없어도 '도는 중'으로 남기지 않는다.
     if (!engine.busy(s.id)) for (const it of tools.values()) if (it.status === 'running' && it.name === 'web_search') it.status = 'done';
-    return { id: s.id, title: s.title, mission: s.mission, greeting: s.greeting || '', starters: s.starters || [], createdBy: s.createdBy, main: s.id === store.MAIN, busy: engine.busy(s.id), pending: s.pending, items };
+    return { id: s.id, title: s.title, mission: s.mission, greeting: s.greeting || '', starters: s.starters || [], dueDate: s.dueDate || '', daysLeft: s.dueDate ? brief.dday(s.dueDate) : null, createdBy: s.createdBy, main: s.id === store.MAIN, busy: engine.busy(s.id), pending: s.pending, items };
   }
   const sessions = () => store.list().map((x) => ({ ...x, busy: engine.busy(x.id) }));
-  const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0 }; };
+  const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0, memoryConfirm: s.memoryConfirm !== false }; };
   const hasTyri = fs.existsSync(path.join(__dirname, 'tyri', 'neutral.png'));
 
   function serveStatic(req, res, p) {
@@ -161,7 +163,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     }
 
     if (a === 'state' && method === 'GET') return json(200, { owner: own.email, model: modelState(), settings: publicSettings(), models: MODELS, efforts: EFFORTS,
-      sessions: sessions(), connectors: connectors.list(), memory: store.memory(), tyri: hasTyri });
+      sessions: sessions(), connectors: connectors.list(), memory: store.memory(), tyri: hasTyri, brief: brief.view() });
 
     if (a === 'stream' && method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
@@ -286,6 +288,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       if (EFFORTS.includes(body.effort)) patch.effort = body.effort;
       if (typeof body.agentName === 'string') patch.agentName = body.agentName.trim().slice(0, 30) || '타이리';
       if (typeof body.about === 'string') patch.about = body.about.slice(0, 4000);
+      if (typeof body.memoryConfirm === 'boolean') patch.memoryConfirm = body.memoryConfirm;
       if (body.budgetUsd !== undefined) { const v = Number(body.budgetUsd); if (!(v >= 0 && v <= 100000)) return json(400, { error: '예산은 0 이상의 숫자여야 합니다(0 = 한도 없음).' }); patch.budgetUsd = Math.round(v * 100) / 100; }
       store.saveSettings(patch);
       return json(200, { ok: true, settings: publicSettings() });
@@ -298,15 +301,28 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
 
     if (a === 'memory' && b && method === 'DELETE') { const ok = store.removeMemory(b); emit({ type: 'memory' }); return json(ok ? 200 : 404, { ok, memory: store.memory() }); }
 
+    // 아침 묶음: 오늘 카드 보기 · 지금 만들기 · 켜기/시각 · 카드에 👍/👎/치우기
+    if (a === 'brief') {
+      if (!b && method === 'GET') return json(200, brief.view());
+      if (b === 'settings' && method === 'POST') { if (!brief.setConf(body)) return json(400, { error: '시각은 0–23 사이의 숫자여야 합니다.' }); return json(200, brief.view()); }
+      if (b === 'run' && method === 'POST') { const out = await brief.generate({ force: true }); return json(out.error ? 409 : 200, { ...brief.view(), ...(out.error ? { error: out.error } : {}) }); }
+      if (b && c === 'feedback' && method === 'POST') {
+        if (!['up', 'down', 'dismiss'].includes(body.vote)) return json(400, { error: 'vote: up | down | dismiss' });
+        return brief.vote(b, body.vote) ? json(200, brief.view()) : json(404, { error: 'no such card' });
+      }
+      return json(404, { error: 'not found' });
+    }
+
     if (a === 'sessions') {
       if (!b && method === 'GET') return json(200, { sessions: sessions() });
-      if (!b && method === 'POST') { const s = store.create({ title: body.title, mission: body.mission, createdBy: 'user' }); emit({ type: 'sessions' }); return json(200, { ok: true, session: view(s) }); }
+      if (!b && method === 'POST') { const s = store.create({ title: body.title, mission: body.mission, dueDate: body.dueDate, createdBy: 'user' }); emit({ type: 'sessions' }); return json(200, { ok: true, session: view(s) }); }
       const s = engine.session(b);
       if (!s) return json(404, { error: 'no such session' });
       if (!c && method === 'GET') return json(200, { session: view(s) });
       if (!c && method === 'POST') {       // 제목·미션 고치기
         if (typeof body.title === 'string' && body.title.trim()) s.title = body.title.trim().slice(0, 80);
         if (typeof body.mission === 'string') s.mission = body.mission.trim().slice(0, 4000);
+        if (typeof body.dueDate === 'string' && (body.dueDate === '' || /^\d{4}-\d{2}-\d{2}$/.test(body.dueDate))) s.dueDate = body.dueDate;
         store.save(s); emit({ type: 'sessions' }); emit({ type: 'session', id: s.id });
         return json(200, { ok: true, session: view(s) });
       }
@@ -338,7 +354,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     return json(404, { error: 'not found' });
   }
 
-  return { handle, engine, store, connectors, close: () => { clearInterval(beat); engine.stopAll(); for (const res of clients) { try { res.end(); } catch {} } } };
+  return { handle, engine, store, connectors, close: () => { clearInterval(beat); brief.stop(); engine.stopAll(); for (const res of clients) { try { res.end(); } catch {} } } };
 }
 
 module.exports = { createPersonalApi };

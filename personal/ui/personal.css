@@ -368,3 +368,22 @@
 :root[data-mode="dark"] .pd-fig { background: #161B22; }
 .pd-fig svg { display: block; width: 100%; min-width: 720px; height: auto; }
 .pd-miss { color: var(--text-weak); font-size: 13px; margin: 0; }
+.pa-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-sub); margin: 2px 0 4px; }
+
+/* ================= 아침 묶음 카드 (메인 세션 위) ================= */
+.pa-brief { padding: 10px clamp(12px, 4vw, 40px) 0; }
+.pa-brief > * { max-width: 820px; margin-inline: auto; }
+.pa-brief-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 auto; padding: 10px 14px; border: 1px dashed var(--line); border-radius: var(--r); font-size: 13.5px; color: var(--text-sub); }
+.pa-brief-h { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-sub); margin-bottom: 6px; }
+.pa-cards { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x proximity; }
+.pa-card { position: relative; flex: 0 0 min(250px, 78%); scroll-snap-align: start; display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); animation: pa-in .5s var(--spring) both; animation-delay: calc(var(--i, 0) * .07s); transition: transform .2s var(--spring), box-shadow .2s; }
+.pa-card:hover { transform: translateY(-3px); box-shadow: 0 8px 22px rgba(0, 0, 0, .12); }
+.pa-card-e { font-size: 22px; line-height: 1; }
+.pa-card h4 { margin: 4px 22px 0 0; font-size: 14.5px; }
+.pa-card p { margin: 0; flex: 1; font-size: 13px; line-height: 1.5; color: var(--text-sub); }
+.pa-card-b { display: flex; align-items: center; gap: 4px; margin-top: 8px; } .pa-card-b span { flex: 1; }
+.pa-card-x { position: absolute; top: 8px; right: 8px; border: 0; background: none; color: var(--text-weak); cursor: pointer; font-size: 12px; padding: 4px; }
+.pa-vote { border: 1px solid transparent; background: none; border-radius: 999px; padding: 3px 6px; cursor: pointer; filter: grayscale(1); opacity: .6; transition: transform .2s var(--spring), filter .15s, opacity .15s; }
+.pa-vote:hover { transform: scale(1.2); opacity: 1; } .pa-vote.on { filter: none; opacity: 1; border-color: var(--line); background: var(--surface-2, var(--surface)); }
+.pa-check select { font: inherit; padding: 2px 4px; }
+@media (prefers-reduced-motion: reduce) { .pa-card { animation: none; transition: none; } }

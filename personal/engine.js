@@ -12,12 +12,13 @@ const MAX_RESULT_CHARS = 60_000;
 const BUILTIN = [
   { name: 'sessions__list', description: 'List the chat sessions of this personal agent (id, title, mission, who created it, last activity).',
     input_schema: { type: 'object', properties: {} } },
-  { name: 'sessions__create', description: 'Open a new chat session for a topic or mission that deserves its own thread (a trip to plan, a report to follow, a recurring check). The session appears in the user\'s sidebar. Give it a short title and a mission that states the goal and what done looks like. If you pass kickoff, that text is sent into the new session as its first instruction and the work starts there right away; without it the session waits for the user. Do not create a session for something you can simply answer here.',
+  { name: 'sessions__create', description: 'Open a new chat session for a topic or mission that deserves its own thread (a trip to plan, a report to follow, a recurring check). The session appears in the user\'s sidebar. Trust the list of existing sessions in your instructions over what the conversation says: if a session with that purpose is not in the list, it does not exist. Give it a short title and a mission that states the goal and what done looks like. If you pass kickoff, that text is sent into the new session as its first instruction and the work starts there right away; without it the session waits for the user. Do not create a session for something you can simply answer here.',
     input_schema: { type: 'object', required: ['title', 'mission'], properties: {
       title: { type: 'string', description: 'Short name shown in the sidebar.' },
       mission: { type: 'string', description: 'What this session is for. This is a note to yourself (the agent) and is shown small under the title.' },
       greeting: { type: 'string', description: 'One short friendly line, addressed to the person in their language, shown on the empty session before the first message (for example "어디로 떠나 볼까요?").' },
       starters: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Up to four short first messages the person could tap to begin, written in their voice and language, specific to this session (for example "3박 4일 제주 일정 짜 줘").' },
+      dueDate: { type: 'string', description: 'Optional. If the session is about something with a fixed date (a trip departure, a deadline, an event), that date as YYYY-MM-DD. The app counts down to it. Only set it when the person gave a date; for a month without a day use the first day of that month.' },
       kickoff: { type: 'string', description: 'Optional first instruction to start working on in the new session.' } } } },
   { name: 'memory__save', description: 'Remember one durable fact or preference about the user for all sessions (for example how they like answers, a recurring person or project). Save only what the user asked you to remember or clearly stated as a lasting preference; one fact per call, phrased so it makes sense on its own.',
     input_schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } } },
@@ -60,7 +61,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
   async function builtin(s, name, input) {
     if (name === 'sessions__list') return { sessions: store.list().map((x) => ({ id: x.id, title: x.title, mission: x.mission, createdBy: x.createdBy, lastAt: x.lastAt, current: x.id === s.id })) };
     if (name === 'sessions__create') {
-      const n = store.create({ title: input.title, mission: input.mission, createdBy: 'agent', greeting: input.greeting, starters: input.starters });
+      const n = store.create({ title: input.title, mission: input.mission, createdBy: 'agent', greeting: input.greeting, starters: input.starters, dueDate: input.dueDate });
       emit({ type: 'sessions' });
       const kick = String(input.kickoff || '').trim();
       if (kick) setImmediate(() => send(n.id, kick, { from: 'agent' }).catch(() => {}));
@@ -69,6 +70,16 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
     if (name === 'memory__save') { const m = store.addMemory(input.text); emit({ type: 'memory' }); return { saved: m.id }; }
     if (name === 'memory__forget') { const ok = store.removeMemory(input.id); emit({ type: 'memory' }); return ok ? { removed: input.id } : { error: `no memory with id ${input.id}` }; }
     return null;
+  }
+
+  // 승인 카드를 띄우고 사람이 누를 때까지 기다린다.
+  async function approval(s, run, block, who, preview) {
+    s.pending = { toolUseId: block.id, tool: block.name, connector: who, preview, at: new Date().toISOString() };
+    store.save(s); emit({ type: 'session', id: s.id }); emit({ type: 'sessions' });
+    const ok = await new Promise((resolve) => run.approvals.set(block.id, resolve));
+    run.approvals.delete(block.id);
+    s.pending = null; store.save(s); emit({ type: 'session', id: s.id }); emit({ type: 'sessions' });
+    return ok;
   }
 
   // 도구 하나 실행. 쓰기 도구는 사람이 승인할 때까지 여기서 멈춘다.
@@ -80,15 +91,16 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
       if (isBuiltin) {
         const bad = checkInput(def.input_schema, input0(block));
         if (bad) return result(`invalid input: ${bad}`, true);
+        // 기억은 사람이 "기억해 둘까요?"에 그렇다고 해야 남는다(설정에서 끌 수 있다).
+        if (block.name === 'memory__save' && store.settings().memoryConfirm !== false) {
+          const ok = await approval(s, run, block, '기억', `기억해 둘까요?\n\n${String(input0(block).text || '').slice(0, 600)}`);
+          if (!ok) return result('The person chose not to keep this. Nothing was saved. Do not ask again about the same fact.', true);
+        }
         return result(JSON.stringify(await builtin(s, block.name, input0(block))));
       }
       if (!found) return result(`Unknown or disabled tool: ${block.name}`, true);
       if (found.needsApproval) {
-        s.pending = { toolUseId: block.id, tool: block.name, connector: found.connector.name, preview: connectors.preview(found, input0(block)), at: new Date().toISOString() };
-        store.save(s); emit({ type: 'session', id: s.id }); emit({ type: 'sessions' });
-        const ok = await new Promise((resolve) => run.approvals.set(block.id, resolve));
-        run.approvals.delete(block.id);
-        s.pending = null; store.save(s); emit({ type: 'session', id: s.id }); emit({ type: 'sessions' });
+        const ok = await approval(s, run, block, found.connector.name, connectors.preview(found, input0(block)));
         if (!ok) return result('The user declined this action. Nothing was changed. Do not retry it unless they ask.', true);
       }
       const out = await connectors.run(found, input0(block));
@@ -113,7 +125,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit }) {
       let message;
       try {
         message = await provider.stream({ model: settings.model, effort: settings.effort, tools, signal: run.abort.signal,
-          system: instructions({ settings, session: s, memory: store.memory(), connectors: connectors.list() }),
+          system: instructions({ settings, session: s, memory: store.memory(), connectors: connectors.list(), sessions: store.list(), deleted: store.deletedSessions() }),
           messages: apiMessages(s),
           onText: (delta) => emit({ type: 'delta', id: s.id, mid, text: delta }) });
       } catch (e) {

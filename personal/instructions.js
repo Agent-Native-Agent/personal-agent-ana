@@ -17,15 +17,20 @@ How to answer:
 - Before an action that is hard to undo or that reaches other people (sending, deleting, paying), make sure it is what the user asked for; when it is ambiguous, ask one short question first.
 - Use memory__save only for lasting facts and preferences the user stated or asked you to remember. Never store passwords, keys or other secrets in memory or notes.`;
 
-function instructions({ settings, session, memory, connectors }) {
+function instructions({ settings, session, memory, connectors, sessions = [], deleted = [] }) {
   const on = connectors.filter((c) => c.enabled);
   const lines = [
     `Today is ${new Date().toISOString().slice(0, 10)}.`,
     `Your name in this app: ${settings.agentName || '타이리'}.`,
     settings.about ? `About the user, in their own words:\n${settings.about}` : '',
-    `This session: "${session.title}"${session.id === 'main' ? ' (the main session)' : ''}.` + (session.mission ? `\nIts mission: ${session.mission}` : ''),
+    `This session: "${session.title}"${session.id === 'main' ? ' (the main session)' : ''}.` + (session.mission ? `\nIts mission: ${session.mission}` : '') + (session.dueDate ? `\nIts date: ${session.dueDate} (${Math.round((Date.parse(session.dueDate) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5)} days from today). Work backwards from it: say what should be decided or booked by now.` : ''),
+    // 세션의 실제 목록 — 대화 기록에 남은 말보다 이 목록이 맞다(사람이 화면에서 지웠을 수 있다).
+    sessions.length ? `Sessions that exist right now (this list is the truth; a session mentioned earlier in the conversation but missing here was deleted by the person, so never say it still exists and create it again if asked):\n${sessions.slice(0, 20).map((x) => `- "${x.title}" [${x.id}]${x.id === session.id ? ' (this one)' : ''}`).join('\n')}` : '',
+    deleted.length ? `Recently deleted by the person: ${deleted.map((t) => `"${t}"`).join(', ')}.` : '',
     on.length ? `Connectors switched on: ${on.map((c) => c.name).join(', ')}.` : 'No connectors are switched on.',
     memory.length ? `Memory shared by all sessions:\n${memory.map((m) => `- [${m.id}] ${m.text}`).join('\n')}` : 'Memory is empty.',
+    // 첫 만남: 아는 것이 없을 때만, 메인 세션에서만
+    !memory.length && !settings.about && session.id === 'main' ? `You know nothing lasting about this person yet. Get to know them with a short interview when it fits: when they greet you, ask what you can do, ask for something that depends on knowing them (their tasks, their day, their preferences), or say they want to tell you about themselves. Ask ONE question at a time, in this order: (1) what they do, (2) the three things they are looking after these days, (3) how they like answers (length, tone). After each answer, call memory__save with one short line; the app asks them "기억해 둘까요?" and they decide. If they came with a concrete task, do the task first and offer the interview afterwards in one line. Never invent facts about them; if a question like "organise my todos" finds nothing saved, say so plainly and ask what is on their plate.` : '',
   ].filter(Boolean);
   return [
     { type: 'text', text: STABLE, cache_control: { type: 'ephemeral' } },

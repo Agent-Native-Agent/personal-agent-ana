@@ -44,6 +44,7 @@
         <button class="pa-handoff" data-act="handoff" title="이 대화를 ANA 코딩 채팅으로 넘겨, 앱을 고치거나 연결을 만들게 합니다">ANA 에게 넘기기</button>
         <button class="pa-icon" data-act="edit" title="세션 이름·미션" aria-label="세션 이름·미션">✎</button>
       </header>
+      <div class="pa-brief" data-el="brief" hidden></div>
       <div class="pa-msgs" data-el="msgs" aria-live="polite"></div>
       <button class="pa-down" data-el="down" data-act="down" hidden aria-label="맨 아래로">↓ <span data-el="downN"></span></button>
       <div class="pa-approval" data-el="approval" hidden></div>
@@ -108,7 +109,47 @@
   }
   function renderHead() {
     el('title').textContent = sess ? sess.title : '';
-    el('mission').textContent = sess ? (sess.mission || (sess.main ? '평소 대화 — 무엇이든 물어보세요' : '')) : '';
+    const left = sess && sess.daysLeft != null ? (sess.daysLeft > 0 ? `D-${sess.daysLeft} · ` : sess.daysLeft === 0 ? '오늘 · ' : '') : '';
+    el('mission').textContent = sess ? left + (sess.mission || (sess.main ? '평소 대화 — 무엇이든 물어보세요' : '')) : '';
+    renderBrief();
+  }
+  // 아침 묶음: 메인 위에 카드 서너 장. 꺼져 있으면 한 줄로 권한다(한 번 닫으면 다시 권하지 않는다).
+  let briefAsked = false, briefBusy = false;
+  function renderBrief() {
+    const box = el('brief'), b = state && state.brief;
+    if (!b || !sess || !sess.main || !state.model.ready) { box.hidden = true; return; }
+    let offered = ''; try { offered = localStorage.getItem('pa-brief-offer') || ''; } catch {}
+    if (b.enabled && b.due && !briefAsked) { briefAsked = true; runBrief(); }
+    if (briefBusy) { box.hidden = false; box.innerHTML = '<p class="pa-brief-note">오늘 챙길 것을 모으는 중…</p>'; return; }
+    if (!b.enabled) {
+      box.hidden = !!offered;
+      box.innerHTML = '<p class="pa-brief-note">☀️ 아침마다 오늘 챙길 것을 카드 서너 장으로 먼저 알려 드릴까요? <button class="pa-btn pri" data-brief="on">켜기</button><button class="pa-btn" data-brief="later">괜찮아요</button></p>';
+      return;
+    }
+    box.hidden = !b.cards.length;
+    box.innerHTML = `<div class="pa-brief-h"><b>오늘 챙길 것</b><button class="pa-icon" data-brief="again" title="다시 만들기" aria-label="다시 만들기">↻</button></div><div class="pa-cards">${b.cards.map((c, i) => `
+      <article class="pa-card" style="--i:${i}"><button class="pa-card-x" data-card="${esc(c.id)}" data-vote="dismiss" aria-label="치우기">✕</button>
+        <span class="pa-card-e">${esc(c.emoji)}</span><h4>${esc(c.title)}</h4><p>${esc(c.body)}</p>
+        <div class="pa-card-b">${c.starter ? `<button class="pa-btn pri" data-card="${esc(c.id)}" data-vote="go">이어 가기</button>` : ''}<span></span>
+          <button class="pa-vote${c.vote === 'up' ? ' on' : ''}" data-card="${esc(c.id)}" data-vote="up" aria-label="도움 됨">👍</button><button class="pa-vote${c.vote === 'down' ? ' on' : ''}" data-card="${esc(c.id)}" data-vote="down" aria-label="필요 없음">👎</button></div></article>`).join('')}</div>`;
+  }
+  async function runBrief() {
+    briefBusy = true; renderBrief();
+    try { state.brief = await call('POST', '/brief/run', {}); } catch (x) { say(x.message); }
+    briefBusy = false; renderBrief();
+  }
+  async function briefClick(t) {
+    const act = t.dataset.brief, id = t.dataset.card;
+    if (act === 'later') { try { localStorage.setItem('pa-brief-offer', 'no'); } catch {} el('brief').hidden = true; return; }
+    if (act === 'on') { state.brief = await call('POST', '/brief/settings', { enabled: true }); briefAsked = true; return runBrief(); }
+    if (act === 'again') return runBrief();
+    const card = state.brief.cards.find((c) => c.id === id); if (!card) return;
+    if (t.dataset.vote === 'go') {       // 카드가 가리키는 세션으로 가서 첫 마디를 보낸다
+      if (card.session !== cur && state.sessions.some((x) => x.id === card.session)) { cur = card.session; stream = { mid: '', text: '' }; await loadSession(true); renderSide(); }
+      input.value = card.starter; send(); return;
+    }
+    state.brief = await call('POST', `/brief/${id}/feedback`, { vote: t.dataset.vote }); renderBrief();
+    if (t.dataset.vote === 'up') { setMood('happy', 1600); gesture('hop'); }
   }
   // 붙인 파일: 이미지는 작게 보여 주고, 나머지는 이름표
   const filesHtml = (files) => (files && files.length ? `<div class="pa-files">${files.map((f) => (f.kind === 'image'
@@ -159,7 +200,7 @@
         // 메인: 평소 인사와 두루 쓰는 첫 마디. 다른 세션: 그 세션의 이름·인사·첫 마디 — 없으면 "시작하자" 하나로 에이전트가 먼저 묻게 한다.
         const chips = own
           ? (sess.starters.length ? sess.starters : [`${sess.title}, 시작하자 🚀`, '뭐부터 정하면 돼? 🤔'])
-          : ['오늘 할 일 정리해 줘 ✅', '요즘 AI 소식 찾아 줘 🔎', '내가 뭘 맡길 수 있어? 🤔', '심심해, 말 걸어 줘 😆'];
+          : [...(state.memory.length || state.settings.about ? [] : ['나에 대해 알려 줄게 🙋']), '오늘 할 일 정리해 줘 ✅', '요즘 AI 소식 찾아 줘 🔎', '내가 뭘 맡길 수 있어? 🤔', ...(state.memory.length || state.settings.about ? ['심심해, 말 걸어 줘 😆'] : [])];
         msgs.innerHTML = `<div class="pa-hero">${tyri(132)}<h2>${esc(own ? sess.title : hello())}</h2>
           <p>${own ? esc(sess.greeting || '이 세션에서 함께할 일이에요. 아래에서 골라 시작하거나, 편하게 말해 주세요.') : `${esc(state.settings.agentName)}예요. 할 일이나 메모를 맡기거나, 파일을 붙이거나, 그냥 물어보세요.`}</p>
           ${own && sess.mission ? `<p class="pa-mission"><span>미션</span>${esc(sess.mission)}</p>` : ''}
@@ -266,7 +307,7 @@
         } }, 250);
       }
       else if (ev.type === 'sessions') refreshSessions().catch(() => {});
-      else if (ev.type === 'connectors' || ev.type === 'memory') call('GET', '/state').then((s) => { state = s; renderSide(); }).catch(() => {});
+      else if (ev.type === 'connectors' || ev.type === 'memory' || ev.type === 'brief') call('GET', '/state').then((s) => { state = s; renderSide(); renderBrief(); }).catch(() => {});
     };
     es.onopen = () => { if (state) loadState().catch(() => {}); };   // 다시 붙으면 놓친 것을 따라잡는다
   }
@@ -361,8 +402,9 @@
   function editSession() {
     if (!sess) return;
     open(`<h3>세션</h3>${field('이름', 'title', sess.title)}${field('미션', 'mission', sess.mission || '', 3)}
+      ${sess.main ? '' : `<label class="pa-field"><span>날짜 (출발일·마감일 — 남은 날을 세어 줍니다)</span><input type="date" name="dueDate" value="${esc(sess.dueDate || '')}"></label>`}
       ${buttons('저장', sess.main ? '' : '<button class="pa-btn danger" value="delete">세션 지우기</button>')}`, async (f) => {
-      await call('POST', `/sessions/${cur}`, { title: f.get('title'), mission: f.get('mission') }); await loadSession(false);
+      await call('POST', `/sessions/${cur}`, { title: f.get('title'), mission: f.get('mission'), ...(sess.main ? {} : { dueDate: f.get('dueDate') || '' }) }); await loadSession(false);
     });
     const del = dialog.querySelector('[value="delete"]');
     if (del) del.onclick = async (e) => { e.preventDefault(); if (!confirm(`"${sess.title}" 세션과 그 대화를 지울까요?`)) return; await call('DELETE', `/sessions/${cur}`, {}); cur = 'main'; dialog.close(); await loadState(); };
@@ -392,9 +434,12 @@
       <label class="pa-field"><span>생각의 깊이</span><select name="effort">${state.efforts.map((x) => `<option${x === s.effort ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
       <div class="pa-field"><span>모델 연결</span><div class="pa-keyrow">${m.needs === 'workspace' ? '워크스페이스 ID 필요 — System › Settings' : m.mode === 'key' ? `API 키 ${esc(m.hint)}` : m.mode === 'machine' ? '이 머신의 자격' : m.mode === 'mock' ? '연습 모드' : '연결 안 됨'}
         ${m.mode === 'key' || m.mode === 'machine' ? '<button class="pa-btn" value="unlink">연결 끊기</button>' : ''}</div></div>
+      <label class="pa-check"><input type="checkbox" name="memoryConfirm"${s.memoryConfirm ? ' checked' : ''}> 기억하기 전에 "기억해 둘까요?"라고 묻기</label>
+      <label class="pa-check"><input type="checkbox" name="brief"${state.brief.enabled ? ' checked' : ''}> 아침마다 오늘 챙길 것을 카드로 먼저 알려 주기 — <select name="briefHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === state.brief.hour ? ' selected' : ''}>${h}시</option>`).join('')}</select> 이후</label>
       <div class="pa-field"><span>기억 (모든 세션 공유)</span><div class="pa-mem">${state.memory.length ? state.memory.map((x) => `<div><span>${esc(x.text)}</span><button class="pa-icon" data-mem="${esc(x.id)}" aria-label="지우기">✕</button></div>`).join('') : '<em>아직 기억한 것이 없습니다.</em>'}</div></div>
       <p class="pa-sub">캐릭터: 타이리 (Tyri) — Tyri Pixel Avatar by Taeyoung Kim (tykimos), 개인·비상업 용도 라이선스.</p>${buttons('저장')}`, async (f) => {
-      await call('POST', '/settings', { agentName: f.get('agentName'), about: f.get('about'), model: f.get('model'), effort: f.get('effort') });
+      await call('POST', '/settings', { agentName: f.get('agentName'), about: f.get('about'), model: f.get('model'), effort: f.get('effort'), memoryConfirm: f.get('memoryConfirm') === 'on' });
+      await call('POST', '/brief/settings', { enabled: f.get('brief') === 'on', hour: Number(f.get('briefHour')) });
       await loadState();
     });
     const un = dialog.querySelector('[value="unlink"]');
@@ -411,9 +456,10 @@
   /* ---------- 누르기 ---------- */
   const closeSide = () => root.classList.remove('side-open');
   root.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-act],[data-id],[data-fill],[data-go],[data-appr],[data-react],[data-copy],.pa-tyri');
+    const t = e.target.closest('[data-act],[data-id],[data-fill],[data-go],[data-appr],[data-react],[data-copy],[data-brief],[data-card],.pa-tyri');
     if (!t || dialog.contains(t)) return;
     wake();
+    if (t.dataset.brief || t.dataset.card) { briefClick(t).catch((x) => say(x.message)); return; }
     if (t.dataset.id) { cur = t.dataset.id; stream = { mid: '', text: '' }; closeSide(); loadSession(true).then(renderSide); return; }
     if (t.dataset.go !== undefined) { input.value = t.dataset.go; send(); return; }   // 첫 마디 칩: 누르면 바로 보낸다
     if (t.dataset.fill !== undefined) { input.value = t.dataset.fill; input.focus(); grow(); return; }
