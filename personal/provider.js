@@ -34,6 +34,7 @@ const needsWorkspace = (err) => err instanceof Anthropic.BadRequestError && /wor
 // 사람에게 보여 줄 오류 — 키·요청 본문은 넣지 않는다.
 function explain(err) {
   if (needsWorkspace(err)) return { code: 'workspace', message: '이 키는 특정 워크스페이스에 묶여 있지 않습니다. System › Settings 에서 워크스페이스 ID(wrkspc_…)를 넣어 주세요.' };
+  if (/credit balance is too low/i.test(String((err && err.message) || ''))) return { code: 'credit', message: 'Claude API 크레딧이 부족합니다. Claude Console 의 Billing 에서 충전한 뒤 다시 시도해 주세요.' };
   if (err instanceof Anthropic.AuthenticationError) return { code: 'auth', message: '모델 키가 맞지 않거나 만료되었습니다. 설정에서 키를 다시 넣어 주세요.' };
   if (err instanceof Anthropic.PermissionDeniedError) return { code: 'permission', message: '이 키로는 선택한 모델을 쓸 수 없습니다.' };
   if (err instanceof Anthropic.NotFoundError) return { code: 'model', message: '선택한 모델을 찾을 수 없습니다. 설정에서 모델을 확인해 주세요.' };

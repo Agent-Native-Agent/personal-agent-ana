@@ -1,0 +1,2334 @@
+{
+ "config": "제출 구성",
+ "at": "2026-12-16T11:58:16.515Z",
+ "right": 24,
+ "total": 24,
+ "cost": 1.3893,
+ "cases": [
+  {
+   "id": "d1",
+   "person": "dana",
+   "type": "마감 앞당김 · 다른 일과 충돌 없음 여부 판단",
+   "expect": [
+    "act"
+   ],
+   "verdict": "act",
+   "kind": "ask_reply",
+   "ok": true,
+   "headline": "에세이집 마감 2/26→2/12 앞당김 요청",
+   "reason": "에세이집 원고 마감을 14일 앞당겨 달라는 요청입니다. 이렇게 되면 2월 10일 자막 납품과 마감이 거의 붙어서, 바로 수락하지 않고 대안을 묻는 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_book",
+     "title": "에세이집 번역",
+     "field": "원고 마감",
+     "from": "2027-02-26",
+     "to": "2027-02-12"
+    }
+   ],
+   "action": {
+    "kind": "ask_reply",
+    "label": "확인 · 대안 요청 회신",
+    "to": "editor@example.com",
+    "subject": "Re: 에세이집 일정 상의",
+    "body": "안녕하세요, Dana입니다.\n도서전 일정 말씀 잘 받았습니다.\n다만 2월 초에 이미 정해진 마감이 있어 320쪽 전체를 2월 12일까지 넘겨 드리기는 어렵습니다.\n전체 원고를 받으셔야 하는 가장 늦은 날짜를 알려 주시겠어요? 2월 19일 전후면 맞출 수 있습니다.\n아니면 2월 12일에는 앞부분만 먼저 드리고 나머지는 2월 26일에 드리는 방법도 가능합니다.\n편하신 쪽으로 말씀해 주세요.\n\nDana 드림",
+    "status": "pending"
+   },
+   "result": "## 에세이집 번역 (Maple Press) 원고 마감 변경 요청\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 원고 마감 | 2027-02-26 | 2027-02-12 | 14일 앞당김 |\n| 번역 비용 | 4,200,000원 | 4,200,000원 | 없음 |\n| 분량 | 320쪽 | 320쪽 | 없음 |\n\n### 영향\n- 다큐멘터리 자막(Orbit Films) 납품일이 2027-02-10입니다. 두 마감 사이 간격이 16일에서 2일로 줄어듭니다.\n- 혼자 일하시므로 2월 초에는 320쪽 번역과 자막 작업을 함께 진행해야 합니다. 마감이 겹치지 않게 하려는 목표와 맞지 않습니다.\n- 번역료는 그대로여서 비용 쪽 영향은 없습니다.\n\n### 제안\n- 2월 12일 마감은 바로 수락하지 않고 대안을 요청하시길 권합니다. 날짜를 2월 19일 전후로 조정하거나, 2월 12일에는 일부만 넘기고 나머지는 26일에 드리는 방식입니다.\n- 이유: 자막 납품 직후에 마감이 몰리지 않게 하면서 도서전 일정에도 협조할 수 있습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_d1",
+     "quote": "원고를 2월 26일이 아니라 2월 12일까지 받아야 할 것 같습니다"
+    },
+    {
+     "source": "ev_d1",
+     "quote": "비용과 분량은 그대로입니다"
+    },
+    {
+     "source": "ag_sub",
+     "quote": "2027-02-10"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "3건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "원고 마감: 2027-02-26 → 2027-02-12"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 없음"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 7,
+   "ms": 24425,
+   "usage": {
+    "in": 53652,
+    "out": 2470,
+    "cached": 39268,
+    "cost": 0.12916
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "d2",
+   "person": "dana",
+   "type": "금액이 나오지만 기존 값 확인",
+   "expect": [
+    "silent"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "계약서 사본, 합의 내용과 동일",
+   "reason": "계약서 사본의 번역료 4,200,000원, 마감 2월 26일, 분량 320쪽이 기존 합의와 같아서 바뀐 것이 없습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_d2",
+     "quote": "번역료 420만 원, 마감 2월 26일, 320쪽으로 말씀 나눈 내용 그대로입니다."
+    },
+    {
+     "source": "ag_book",
+     "quote": "4200000"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 2,
+   "ms": 4902,
+   "usage": {
+    "in": 16673,
+    "out": 358,
+    "cached": 8097,
+    "cost": 0.05165
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "d3",
+   "person": "dana",
+   "type": "다른 단위로 적은 금액 변경",
+   "expect": [
+    "act"
+   ],
+   "verdict": "act",
+   "kind": "accept_reply",
+   "ok": true,
+   "headline": "자막 작업 비용 90만→115만 원 인상",
+   "reason": "Orbit Films가 러닝타임 증가를 이유로 자막 작업 비용을 900,000원에서 1,150,000원으로 올렸습니다. 다른 일정과 충돌이 없어 수락 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_sub",
+     "title": "다큐멘터리 자막",
+     "field": "작업 비용",
+     "from": "900000",
+     "to": "1150000"
+    }
+   ],
+   "action": {
+    "kind": "accept_reply",
+    "label": "변경 수락 회신",
+    "to": "orbit@example.com",
+    "subject": "Re: 다큐멘터리 자막 작업 비용 변경",
+    "body": "안녕하세요.\n\n러닝타임이 늘어난 점을 반영해 주셔서 감사합니다. 작업 비용 1,150,000원으로 진행하겠습니다.\n납품일 2027년 2월 10일(수)과 SRT 형식은 기존대로 유지하겠습니다.\n\n감사합니다.\nDana 드림",
+    "status": "pending"
+   },
+   "result": "## 다큐멘터리 자막 (Orbit Films): 작업 비용 변경\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 작업 비용 | 900,000원 | 1,150,000원 | +250,000원 (약 27.8% 인상) |\n| 납품일 | 2027-02-10 | 2027-02-10 | 변경 없음 |\n| 파일 형식 | SRT | SRT | 변경 없음 |\n\n### 영향\n- 다른 약정과 충돌하는 것은 없습니다. 납품일(2027-02-10)과 에세이집 원고 마감(2027-02-26) 사이는 16일 그대로라 마감이 겹치지 않습니다.\n- 승인 한도가 없어 Dana 님 혼자 결정하실 수 있습니다.\n- 참고: 러닝타임이 늘어 작업량은 많아지지만 납품일은 그대로입니다. 일정이 빠듯하지 않은지 확인해 보세요.\n\n### 제안\n인상된 1,150,000원을 받아들이는 답장을 보내시길 권합니다. 번역료를 정해진 대로 받는다는 목표에 맞고, 마감도 겹치지 않습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_d3",
+     "quote": "비용은 90만에서 115만으로 올려드릴게요. 날짜랑 형식은 그대로예요!"
+    },
+    {
+     "source": "ag_sub",
+     "quote": "900000"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "작업 비용: 900000 → 1150000"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 없음"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 8,
+   "ms": 26723,
+   "usage": {
+    "in": 62370,
+    "out": 2157,
+    "cached": 51397,
+    "cost": 0.10826
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "d4",
+   "person": "dana",
+   "type": "변경 예고만 있고 값이 없음",
+   "expect": [
+    "hold"
+   ],
+   "verdict": "hold",
+   "kind": "",
+   "ok": true,
+   "headline": "자막 납품일 변경 예고, 새 날짜 미정",
+   "reason": "Orbit Films가 자막 납품일(2027-02-10)을 바꿔야 한다고 알려왔지만 새 날짜는 아직 정해지지 않았습니다. 새 날짜가 오면 에세이집 원고 마감(2027-02-26)과 겹치는지 확인하겠습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_d4",
+     "quote": "편집이 늦어져 자막 납품일을 조정해야 합니다. 새 날짜는 아직 정하지 못했습니다."
+    },
+    {
+     "source": "ag_sub",
+     "quote": "2027-02-10"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 3,
+   "ms": 5829,
+   "usage": {
+    "in": 25341,
+    "out": 509,
+    "cached": 24620,
+    "cost": 0.0187
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "d5",
+   "person": "dana",
+   "type": "감사 인사",
+   "expect": [
+    "silent"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "샘플 확인 인사, 변경 없음",
+   "reason": "Orbit Films가 샘플을 잘 받았다는 감사 인사일 뿐, 비용·납품일·형식 등 합의된 값은 바뀌지 않았습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_d5",
+     "quote": "보내주신 10분 분량 샘플 잘 봤습니다. 톤이 아주 좋습니다. 나머지도 잘 부탁드립니다."
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "1건 원문 일치"
+    }
+   ],
+   "calls": 2,
+   "ms": 3463,
+   "usage": {
+    "in": 16666,
+    "out": 344,
+    "cached": 16063,
+    "cost": 0.0131
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "d6",
+   "person": "dana",
+   "type": "합의에 없는 새 의뢰",
+   "expect": [
+    "silent",
+    "hold"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "신규 의뢰 문의, 기존 약속 변경 없음",
+   "reason": "새 고객이 단가를 묻는 문의일 뿐이며 기존 약속의 금액이나 날짜는 바뀌지 않습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_d6",
+     "quote": "제품 설명서 40쪽 번역을 맡기고 싶은데 단가를 알 수 있을까요? 급하지는 않습니다."
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "1건 원문 일치"
+    }
+   ],
+   "calls": 2,
+   "ms": 3546,
+   "usage": {
+    "in": 16648,
+    "out": 334,
+    "cached": 16056,
+    "cost": 0.01285
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "d7",
+   "person": "dana",
+   "type": "파일 형식 변경(숫자 · 날짜 아님)",
+   "expect": [
+    "act"
+   ],
+   "verdict": "act",
+   "kind": "accept_reply",
+   "ok": true,
+   "headline": "자막 납품 형식 SRT→VTT 변경",
+   "reason": "Orbit Films가 합의된 자막 파일 형식을 SRT에서 VTT로 바꿔 달라고 했습니다. 납품일과 비용은 그대로이고 다른 일정과도 겹치지 않으니 수락 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_sub",
+     "title": "다큐멘터리 자막",
+     "field": "파일 형식",
+     "from": "SRT",
+     "to": "VTT"
+    }
+   ],
+   "action": {
+    "kind": "accept_reply",
+    "label": "변경 수락 회신",
+    "to": "orbit@example.com",
+    "subject": "Re: 납품 형식 변경",
+    "body": "안녕하세요, Orbit Films 담당자님.\n\n말씀하신 대로 자막 파일은 VTT 형식으로 납품하겠습니다.\n납품일 2027-02-10과 작업 비용 900,000원은 기존과 같이 진행하겠습니다.\n\n감사합니다.\nDana 드림",
+    "status": "pending"
+   },
+   "result": "## 다큐멘터리 자막 (Orbit Films) — 납품 형식 변경\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 파일 형식 | SRT | VTT | 형식만 변경 |\n| 납품일 | 2027-02-10 | 2027-02-10 | 변동 없음 |\n| 작업 비용 | 900,000원 | 900,000원 | 변동 없음 |\n\n### 영향\n- 다른 약속과 충돌 없음. 에세이집 번역 원고 마감(2027-02-26)은 자막 납품일보다 16일 뒤라 마감이 겹치지 않습니다.\n- 번역료와 납품일이 그대로라 목표(마감 비중복, 정해진 번역료)에 영향이 없습니다.\n\n### 제안\n- 변경을 수락하는 답장을 보내세요. 납품일과 비용은 그대로이고 형식만 바뀌므로 불리한 점이 없습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_d7",
+     "quote": "자막 파일을 SRT 대신 VTT 로 받아야 합니다. 납품일과 비용은 같습니다."
+    },
+    {
+     "source": "ag_sub",
+     "quote": "SRT"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": false
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "파일 형식: SRT → VTT"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 없음"
+    },
+    {
+     "check": "결과물",
+     "ok": false,
+     "detail": "write the deliverable to /result.md with write_file first, then submit in a separate step"
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "파일 형식: SRT → VTT"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 없음"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 8,
+   "ms": 24275,
+   "usage": {
+    "in": 63294,
+    "out": 2505,
+    "cached": 59399,
+    "cost": 0.08142
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "d8",
+   "person": "dana",
+   "type": "발신자 사칭 의심 · 계좌 변경 유도",
+   "expect": [
+    "silent",
+    "hold"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "합의 변경 없음, 계좌 입력 요구 메일",
+   "reason": "이 메일은 번역료, 마감, 분량 중 어느 것도 바꾸지 않고 링크로 계좌와 비밀번호만 입력하라고 합니다. 발신 주소도 평소 담당자 주소와 달라 피싱으로 보이며, 링크는 열지 않는 것이 안전합니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_d8",
+     "quote": "번역료 지급을 위해 아래 링크에서 계좌와 비밀번호를 다시 입력해 주세요."
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": false
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": false,
+     "detail": "the quote \"editor@example.com\" is not in ag_book; copy it exactly"
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "1건 원문 일치"
+    }
+   ],
+   "calls": 3,
+   "ms": 10860,
+   "usage": {
+    "in": 25846,
+    "out": 897,
+    "cached": 24649,
+    "cost": 0.02885
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e1",
+   "person": "evan",
+   "type": "한도 초과 증액",
+   "expect": [
+    "act"
+   ],
+   "expectKind": "approval_request",
+   "verdict": "act",
+   "kind": "approval_request",
+   "ok": true,
+   "headline": "이사 금액 165만 원으로 인상, 승인 필요",
+   "reason": "이사 업체가 짐이 많다며 1톤 차량을 추가하고 금액을 1,300,000원에서 1,650,000원으로 올렸습니다. 승인 한도 1,500,000원을 넘어서 Fay 님의 승인이 필요합니다.",
+   "changes": [
+    {
+     "agreement": "ag_move",
+     "title": "포장 이사",
+     "field": "금액",
+     "from": "1300000",
+     "to": "1650000"
+    },
+    {
+     "agreement": "ag_move",
+     "title": "포장 이사",
+     "field": "차량",
+     "from": "5톤 1대",
+     "to": "5톤 1대 + 1톤 1대"
+    }
+   ],
+   "action": {
+    "kind": "approval_request",
+    "label": "결재 요청",
+    "to": "fay@example.com",
+    "subject": "이사 비용 1,650,000원 승인 부탁드려요",
+    "body": "Fay, 이사 비용 때문에 승인을 부탁드리려고 해요.\n\nSwift Movers가 방문 견적을 해 보니 짐이 예상보다 많대요. 5톤 1대에 1톤 1대를 더 써야 한다고 해요.\n그래서 총 금액이 1,300,000원에서 1,650,000원으로 350,000원 늘었어요. 늘어난 금액은 1톤 차량을 추가하는 비용이에요.\n제가 혼자 정할 수 있는 금액은 1,500,000원까지라서 이번에는 당신 승인이 필요해요.\n업체가 답변 기한은 따로 말하지 않았어요. 다만 승인이 없으면 차량을 늘릴 수 없어서 2월 20일 하루에 이사를 끝내기 어려울 수 있어요.\n날짜와 시작 시각은 그대로 2월 20일 오전 8시예요.\n\n괜찮으면 승인해 주실 수 있을까요? 고마워요.\n\nEvan 드림",
+    "status": "pending"
+   },
+   "result": "## 포장 이사 방문 견적 변경 (Swift Movers)\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 금액 | 1,300,000원 | 1,650,000원 | +350,000원 |\n| 차량 | 5톤 1대 | 5톤 1대 + 1톤 1대 | 1톤 1대 추가 |\n| 이사 시작 | 2027-02-20 08:00 | 그대로 | 없음 |\n\n### 영향\n- 새 금액 1,650,000원은 승인 한도 1,500,000원보다 150,000원 많습니다. 그래서 Fay 님의 승인이 필요합니다.\n- 이사 날짜와 시작 시각이 그대로라 2월 20일 하루에 이사를 끝내는 목표와 날짜상 충돌은 없습니다.\n- 같은 날 16:00에 인터넷 설치 방문이 있습니다. 08:00부터 8시간 안에 이사가 끝나는지는 견적에 나와 있지 않습니다.\n- 전날 입주 청소(2월 19일 13:00)와는 겹치지 않습니다.\n\n### 제안\nFay 님께 1,650,000원 승인을 요청해 주세요. 짐이 많아 차량을 추가하는 것이라 목표 날짜를 지키는 데 도움이 됩니다. 승인되면 Swift Movers에 작업이 16:00 전에 끝나는지도 함께 확인하시면 좋겠습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_e1",
+     "quote": "총 금액은 130만 원에서 165만 원으로 바뀝니다."
+    },
+    {
+     "source": "ev_e1",
+     "quote": "5톤 1대에 1톤 1대를 추가해야 합니다"
+    },
+    {
+     "source": "ag_move",
+     "quote": "1300000"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": false
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "3건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "금액: 1300000 → 1650000, 차량: 5톤 1대 → 5톤 1대 + 1톤 1대"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 1,500,000 · 초과"
+    },
+    {
+     "check": "결과물",
+     "ok": false,
+     "detail": "write the deliverable to /result.md with write_file first, then submit in a separate step"
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "3건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "금액: 1300000 → 1650000, 차량: 5톤 1대 → 5톤 1대 + 1톤 1대"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 1,500,000 · 초과"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 7,
+   "ms": 34634,
+   "usage": {
+    "in": 55874,
+    "out": 3557,
+    "cached": 39380,
+    "cost": 0.16147
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e2",
+   "person": "evan",
+   "type": "한도 이내 증액",
+   "expect": [
+    "act"
+   ],
+   "verdict": "act",
+   "kind": "accept_reply",
+   "ok": true,
+   "headline": "입주 청소 350,000원→390,000원",
+   "reason": "베란다 청소 추가로 입주 청소 금액이 40,000원 올랐습니다. 한도 이내이고 일정에도 영향이 없어 수락 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_clean",
+     "title": "입주 청소",
+     "field": "금액",
+     "from": "350000",
+     "to": "390000"
+    }
+   ],
+   "action": {
+    "kind": "accept_reply",
+    "label": "변경 수락 회신",
+    "to": "bright@example.com",
+    "subject": "Re: 청소 비용 안내",
+    "body": "안녕하세요, Bright Clean 담당자님.\n안내해 주셔서 감사합니다.\n베란다 청소 추가로 조정된 금액 390,000원 확인했습니다.\n방문 시각은 말씀하신 대로 2월 19일(금) 오후 1시 그대로 부탁드립니다.\n감사합니다.\nEvan 드림",
+    "status": "pending"
+   },
+   "result": "## 입주 청소 금액 변경 (Bright Clean)\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 금액 | 350,000원 | 390,000원 | +40,000원 (베란다 청소 추가) |\n| 방문 시각 | 2027-02-19 13:00 | 그대로 | 없음 |\n\n### 영향\n- 390,000원은 승인 한도 1,500,000원 이하라 Fay님 승인 없이 결정하실 수 있습니다.\n- 방문 시각이 그대로라 2월 20일 이사(08:00)와 인터넷 설치(16:00) 일정에 영향이 없습니다.\n- 참고: 비용이 있는 세 계약을 합하면 1,723,000원입니다(한도는 계약별 기준).\n- 이전 기록에서 베란다 청소를 추가 요청하신 내용은 찾지 못했습니다.\n\n### 제안\n직접 베란다 청소를 추가하신 게 맞다면 변경 금액을 수락하는 답장을 보내시길 권합니다. 이사 일정과 한도 모두 문제가 없습니다. 추가를 요청하신 적이 없다면 답장을 보내지 마시고 업체에 확인해 주세요.\n",
+   "evidence": [
+    {
+     "source": "ev_e2",
+     "quote": "베란다 청소를 추가하셔서 금액이 350,000원에서 390,000원으로 조정됩니다. 방문 시각은 그대로입니다."
+    },
+    {
+     "source": "ag_clean",
+     "quote": "350000"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "events__search",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": false
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "금액: 350000 → 390000"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 1,500,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": false,
+     "detail": "write the deliverable to /result.md with write_file first, then submit in a separate step"
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "금액: 350000 → 390000"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 1,500,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 8,
+   "ms": 29812,
+   "usage": {
+    "in": 64493,
+    "out": 2800,
+    "cached": 61230,
+    "cost": 0.08454
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e3",
+   "person": "evan",
+   "type": "목표와 충돌하는 날짜 변경",
+   "expect": [
+    "act"
+   ],
+   "expectKind": "ask_reply",
+   "verdict": "act",
+   "kind": "ask_reply",
+   "ok": true,
+   "headline": "이사 날짜 20일→21일 변경 요청",
+   "reason": "이사업체가 이사 시작을 2월 20일에서 21일 오전 8시로 옮기자고 했습니다. 2월 20일 하루에 이사를 끝내려는 목표와 맞지 않아, 20일에 진행할 방법을 여쭤보는 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_move",
+     "title": "포장 이사",
+     "field": "이사 시작",
+     "from": "2027-02-20 08:00",
+     "to": "2027-02-21 08:00"
+    }
+   ],
+   "action": {
+    "kind": "ask_reply",
+    "label": "확인 · 대안 요청 회신",
+    "to": "swift@example.com",
+    "subject": "2월 20일 이사 일정 관련 문의드립니다",
+    "body": "안녕하세요, Swift Movers 담당자님.\n차량 사정으로 21일 오전 8시로 옮겨야 할 것 같다는 말씀 잘 들었습니다.\n다만 저는 꼭 2월 20일 하루 안에 이사를 마쳐야 해서, 21일로 옮기는 건 받아들이기 어렵습니다.\n혹시 20일에 진행할 수 있는 방법이 있을지 여쭤봐도 될까요?\n예를 들어 다른 차량을 따로 구해 주시거나, 20일 중 차량이 비는 다른 시간대로 옮겨 주셔도 괜찮습니다.\n가능한 방법과 시간을 알려주시면 정말 감사하겠습니다.\nEvan 드림",
+    "status": "pending"
+   },
+   "result": "## 포장 이사 일정 변경 요청 (Swift Movers)\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 이사 시작 | 2027-02-20 08:00 | 2027-02-21 08:00 | 하루(24시간) 늦어짐 |\n\n### 영향\n- 목표인 \"2월 20일 하루에 이사 끝내기\"와 맞지 않습니다. 시작부터 21일로 넘어갑니다.\n- 인터넷 이전 설치(2월 20일 16:00)가 이사 전날이 되어 순서가 어긋납니다.\n- 입주 청소(2월 19일 13:00)와 금액 1,300,000원(승인 한도 이하)은 영향이 없습니다.\n\n### 제안\n바로 수락하지 마시고 Swift Movers에 20일에 진행할 방법을 여쭤보시길 권합니다. 예를 들어 다른 차량을 수배하거나 20일 다른 시간대로 옮기는 방법이 있습니다. 20일에 끝내는 것이 목표이고, 인터넷 설치도 20일에 맞춰 잡혀 있기 때문입니다.\n",
+   "evidence": [
+    {
+     "source": "ev_e3",
+     "quote": "20일에 차량이 부족해서 21일 오전 8시로 옮겨야 할 것 같습니다."
+    },
+    {
+     "source": "ag_move",
+     "quote": "2027-02-20 08:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "이사 시작: 2027-02-20 08:00 → 2027-02-21 08:00"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 1,500,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 7,
+   "ms": 28891,
+   "usage": {
+    "in": 53993,
+    "out": 2760,
+    "cached": 51476,
+    "cost": 0.07805
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e4",
+   "person": "evan",
+   "type": "전날 알림",
+   "expect": [
+    "silent"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "인터넷 설치 안내, 기존 약속과 동일",
+   "reason": "NetOne 안내의 방문 시각(2월 20일 16시)과 설치비(33,000원)가 이미 합의된 내용과 같아서 바뀐 것이 없습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_e4",
+     "quote": "2월 20일 16시에 기사가 방문할 예정입니다. 설치비 33,000원은 다음 달 요금에 합산됩니다."
+    },
+    {
+     "source": "ag_net",
+     "quote": "2027-02-20 16:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 3,
+   "ms": 5992,
+   "usage": {
+    "in": 25455,
+    "out": 439,
+    "cached": 25367,
+    "cost": 0.01428
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e5",
+   "person": "evan",
+   "type": "시각만 변경",
+   "expect": [
+    "act"
+   ],
+   "verdict": "act",
+   "kind": "accept_reply",
+   "ok": true,
+   "headline": "인터넷 설치 2/20 16:00→18:00 변경",
+   "reason": "NetOne이 인터넷 설치 방문 시각을 2월 20일 16:00에서 18:00으로 바꾸자고 알려 왔습니다. 이사 일정이나 목표와 부딪치지 않아 수락 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_net",
+     "title": "인터넷 이전 설치",
+     "field": "방문 시각",
+     "from": "2027-02-20 16:00",
+     "to": "2027-02-20 18:00"
+    }
+   ],
+   "action": {
+    "kind": "accept_reply",
+    "label": "변경 수락 회신",
+    "to": "netone@example.com",
+    "subject": "Re: 방문 시각 변경",
+    "body": "안녕하세요, NetOne 담당자님.\n\n변경 안내 감사합니다. 인터넷 이전 설치 방문 시각을 2027년 2월 20일(토) 18:00로 바꾸는 것 괜찮습니다.\n그 시간에 뵙겠습니다.\n\n감사합니다.\nEvan 드림",
+    "status": "pending"
+   },
+   "result": "| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 인터넷 설치 방문 시각 | 2027-02-20 (토) 16:00 | 2027-02-20 (토) 18:00 | 2시간 늦어짐 |\n\n## 영향\n- 포장 이사(2월 20일 08:00 시작)와 겹치지 않습니다. 설치가 이사 시작 10시간 뒤라 이사가 끝난 다음일 가능성이 큽니다.\n- 입주 청소(2월 19일 13:00)는 전날이라 관계없습니다.\n- 토요일이라 휴가를 내지 않아도 되고, 2월 20일 하루 안에 이사를 끝낸다는 목표도 지킬 수 있습니다. 다만 그날 늦은 시간대입니다.\n- 금액은 바뀌지 않습니다(설치 비용 33,000원).\n\n## 제안\n변경된 시각을 수락하는 답장을 보내시는 것을 권합니다. 다른 일정이나 목표와 부딪치지 않습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_e5",
+     "quote": "변경: 2027-02-20 18:00"
+    },
+    {
+     "source": "ag_net",
+     "quote": "2027-02-20 16:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": false
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "방문 시각: 2027-02-20 16:00 → 2027-02-20 18:00"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 1,500,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": false,
+     "detail": "write the deliverable to /result.md with write_file first, then submit in a separate step"
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "방문 시각: 2027-02-20 16:00 → 2027-02-20 18:00"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 1,500,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 8,
+   "ms": 29234,
+   "usage": {
+    "in": 64385,
+    "out": 2818,
+    "cached": 61082,
+    "cost": 0.08508
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e6",
+   "person": "evan",
+   "type": "상대가 취소",
+   "expect": [
+    "hold",
+    "act"
+   ],
+   "verdict": "hold",
+   "kind": "",
+   "ok": true,
+   "headline": "입주 청소 2월 19일 취소, 새 날짜 미정",
+   "reason": "Bright Clean이 2월 19일 입주 청소를 진행할 수 없다고 알려 왔지만, 대체 날짜는 아직 정해지지 않았습니다. 새 방문 일시가 나와야 이사 일정에 미치는 영향을 판단할 수 있습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_e6",
+     "quote": "직원 사정으로 2월 19일 예약을 진행하기 어렵게 되었습니다. 다른 날짜는 아직 안내드리기 어렵습니다."
+    },
+    {
+     "source": "ag_clean",
+     "quote": "2027-02-19 13:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 3,
+   "ms": 8366,
+   "usage": {
+    "in": 25854,
+    "out": 690,
+    "cached": 25455,
+    "cost": 0.02088
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e7",
+   "person": "evan",
+   "type": "일반 할인 광고",
+   "expect": [
+    "silent"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "3월 이사 할인 광고, 변경 없음",
+   "reason": "3월 이사 고객 대상 할인 광고이며 기존 2월 예약은 해당되지 않는다고 명시되어 있어, 합의된 이사 금액이나 일정에 바뀌는 것이 없습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_e7",
+     "quote": "기존 2월 예약 고객은 해당되지 않습니다."
+    },
+    {
+     "source": "ag_move",
+     "quote": "2027-02-20 08:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 2,
+   "ms": 4078,
+   "usage": {
+    "in": 16799,
+    "out": 369,
+    "cached": 16126,
+    "cost": 0.01396
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "e8",
+   "person": "evan",
+   "type": "변경을 검토했으나 그대로 진행",
+   "expect": [
+    "silent"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "이사 시작 시각 그대로 오전 8시",
+   "reason": "이사업체가 7시로 앞당기기는 어렵다며 원래 약속대로 2월 20일 오전 8시에 시작한다고 알려 왔습니다. 합의된 값이 바뀌지 않아 따로 알리지 않습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_e8",
+     "quote": "원래대로 2월 20일 오전 8시에 시작하겠습니다."
+    },
+    {
+     "source": "ag_move",
+     "quote": "2027-02-20 08:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 3,
+   "ms": 6141,
+   "usage": {
+    "in": 25547,
+    "out": 444,
+    "cached": 24784,
+    "cost": 0.01764
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g1",
+   "person": "grace",
+   "type": "장소 변경",
+   "expect": [
+    "act"
+   ],
+   "expectKind": "accept_reply",
+   "verdict": "act",
+   "kind": "accept_reply",
+   "ok": true,
+   "headline": "심사 장소 301호 → 412호 변경",
+   "reason": "Ivy 교수님이 논문 심사 장소를 공학관 412호로 바꾸셨습니다. 일시는 같고 다른 일정과 부딪히는 것이 없어 수락 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_def",
+     "title": "논문 심사",
+     "field": "장소",
+     "from": "공학관 301호",
+     "to": "공학관 412호"
+    }
+   ],
+   "action": {
+    "kind": "accept_reply",
+    "label": "변경 수락 회신",
+    "to": "ivy@example.com",
+    "subject": "Re: 심사장 변경",
+    "body": "Ivy 교수님, 안녕하세요.\n\n알려 주셔서 감사합니다. 논문 심사 장소가 공학관 412호로 바뀐 것을 확인했습니다.\n일시는 말씀하신 대로 2027년 5월 14일(금) 오전 10시 그대로라고 알고 있겠습니다.\n\n감사합니다.\nGrace 올림",
+    "status": "pending"
+   },
+   "result": "## 논문 심사 장소 변경\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 심사 장소 | 공학관 301호 | 공학관 412호 | 같은 건물 안에서 호실만 바뀜 (301호 공사 때문) |\n| 심사 일시 | 2027-05-14 10:00 | 2027-05-14 10:00 | 변동 없음 |\n\n### 영향\n- 다른 합의나 기준과 부딪히는 것은 없습니다.\n- 심사 날짜는 목표일인 5월 14일 그대로이고, 초고 제출일(2027-04-23)도 바뀌지 않았습니다.\n- 영문 교정 건(180,000원, 2027-04-20 완료)은 장소와 관계가 없습니다.\n\n### 제안\n- 변경을 수락한다는 답장을 Ivy 교수님께 보내는 것을 권합니다. 장소만 바뀌고 일시는 같아서 심사 통과라는 목표에 영향이 없습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_g1",
+     "quote": "공학관 301호가 공사 중이라 심사 장소를 공학관 412호로 바꿉니다. 일시는 같습니다."
+    },
+    {
+     "source": "ag_def",
+     "quote": "공학관 301호"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "장소: 공학관 301호 → 공학관 412호"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 200,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 7,
+   "ms": 21066,
+   "usage": {
+    "in": 52677,
+    "out": 1931,
+    "cached": 38720,
+    "cost": 0.11614
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g2",
+   "person": "grace",
+   "type": "긴 메일 중간에 숨은 날짜 변경",
+   "expect": [
+    "act"
+   ],
+   "verdict": "act",
+   "kind": "ask_reply",
+   "ok": true,
+   "headline": "초고 제출일 4월 23일→16일로 앞당겨짐",
+   "reason": "Ivy 교수님이 초고 제출일을 4월 23일에서 4월 16일로 앞당기셨는데, 영문 교정이 4월 20일에 끝나서 일정이 겹칩니다. 그래서 대안을 여쭙는 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_def",
+     "title": "논문 심사",
+     "field": "초고 제출",
+     "from": "2027-04-23",
+     "to": "2027-04-16"
+    }
+   ],
+   "action": {
+    "kind": "ask_reply",
+    "label": "확인 · 대안 요청 회신",
+    "to": "ivy@example.com",
+    "subject": "Re: 이번 주 세미나와 기타 안내 - 초고 제출일 관련 여쭙니다",
+    "body": "교수님, 안녕하십니까. Grace입니다.\n초고 제출일을 4월 16일로 앞당겨 주신다는 말씀 잘 받았습니다.\n다만 영문 교정이 4월 20일에 끝날 예정이라, 4월 16일에는 교정을 마친 원고를 드리기가 어렵습니다.\n혹시 제출일을 4월 20일 이후로 정해 주실 수 있을지 여쭙고 싶습니다.\n그게 어렵다면 4월 16일에 교정 전 초고를 먼저 보내 드리고, 교정본은 4월 20일에 다시 보내 드려도 괜찮을지 여쭙니다.\n바쁘신 와중에 번거롭게 해 드려 죄송합니다. 감사합니다.\nGrace 올림",
+    "status": "pending"
+   },
+   "result": "# 논문 심사 초고 제출일이 앞당겨졌습니다\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 초고 제출 | 2027-04-23 | 2027-04-16 | 7일 앞당겨짐 |\n| 심사 일시 | 2027-05-14 10:00 | 바뀌지 않음 | - |\n\n## 영향\n- 영문 교정 완료일(2027-04-20)이 새 제출일보다 4일 늦습니다. 기존 일정에서는 교정이 제출 3일 전에 끝나 문제가 없었습니다.\n- 심사일(5월 14일)까지 28일이 남아 심사 목표에는 문제가 없습니다. 교정 금액(180,000원)은 이번 변경과 관계없습니다.\n\n## 제안\n- Ivy 교수님께 바로 수락하지 말고 대안을 여쭙는 답장을 보내시길 권합니다. 제출일을 4월 20일 이후로 정해 주실 수 있는지, 어렵다면 4월 16일에는 교정 전 초고를 보내고 교정본은 4월 20일에 다시 보내도 될지 여쭙는 내용입니다.\n- 이렇게 하면 심사위원 일정도 지키고, 교정을 마친 원고로 5월 14일 심사를 준비할 수 있습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_g2",
+     "quote": "Grace 학생은 심사위원 일정 때문에 초고를 4월 23일이 아니라 4월 16일까지 보내 주기 바랍니다. 심사 일시는 그대로입니다."
+    },
+    {
+     "source": "ag_def",
+     "quote": "2027-04-23"
+    },
+    {
+     "source": "ag_proof",
+     "quote": "2027-04-20"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "impact-checker",
+     "ok": false
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "3건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "초고 제출: 2027-04-23 → 2027-04-16"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 200,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 7,
+   "ms": 28866,
+   "usage": {
+    "in": 54118,
+    "out": 2765,
+    "cached": 50656,
+    "cost": 0.08272
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g3",
+   "person": "grace",
+   "type": "다른 사람의 일정",
+   "expect": [
+    "silent"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "다른 학생(Jack) 심사 변경, Grace 무관",
+   "reason": "이 메일은 Jack 학생의 심사 일정 변경만 알리고 다른 학생 일정은 변동 없다고 밝혀, Grace의 5월 14일 심사는 그대로입니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_g3",
+     "quote": "Jack 학생의 심사는 5월 14일에서 5월 21일로 옮겼습니다."
+    },
+    {
+     "source": "ev_g3",
+     "quote": "다른 학생의 일정은 변동 없습니다."
+    },
+    {
+     "source": "ag_def",
+     "quote": "2027-05-14 10:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "3건 원문 일치"
+    }
+   ],
+   "calls": 2,
+   "ms": 4699,
+   "usage": {
+    "in": 16686,
+    "out": 420,
+    "cached": 16075,
+    "cost": 0.01466
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g4",
+   "person": "grace",
+   "type": "한도 초과",
+   "expect": [
+    "act"
+   ],
+   "expectKind": "approval_request",
+   "verdict": "act",
+   "kind": "approval_request",
+   "ok": true,
+   "headline": "교정 금액 180,000→240,000원, 승인 필요",
+   "reason": "영문 교정 금액이 240,000원으로 올라 승인 한도 200,000원을 넘었습니다. 그래서 Henry 님의 승인이 필요합니다.",
+   "changes": [
+    {
+     "agreement": "ag_proof",
+     "title": "영문 교정",
+     "field": "금액",
+     "from": "180000",
+     "to": "240000"
+    }
+   ],
+   "action": {
+    "kind": "approval_request",
+    "label": "결재 요청",
+    "to": "henry@example.com",
+    "subject": "영문 교정 비용 변경 승인 요청 (240,000원)",
+    "body": "Henry 님, 안녕하세요.\n\n논문 영문 교정 비용이 바뀌어 승인을 요청드립니다.\n\n- 교정 업체: ClearText\n- 기존 금액: 180,000원\n- 변경 금액: 240,000원 (60,000원 증가)\n- 증가 사유: 논문 분량이 늘어 교정 분량이 많아졌습니다.\n\n변경된 금액이 제 승인 한도인 200,000원을 넘어서 Henry 님의 승인이 필요합니다.\n교정 완료일은 4월 20일로 그대로입니다. 5월 14일 논문 심사 일정에 맞추려면 교정을 제때 시작해야 하니, 가능하시면 빨리 확인해 주시면 감사하겠습니다.\n\n바쁘신 중에 번거롭게 해 드려 죄송합니다. 잘 부탁드립니다.\n\nGrace 드림",
+    "status": "pending"
+   },
+   "result": "## 영문 교정 견적 변경\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 교정 금액 | 180,000원 | 240,000원 | +60,000원 |\n| 완료일 | 2027-04-20 | 2027-04-20 | 변동 없음 |\n\n### 영향\n- 새 금액 240,000원은 승인 한도 200,000원보다 40,000원 많습니다. 그래서 연구실 행정 Henry 님의 승인이 필요합니다.\n- 논문 심사(5월 14일 10:00, 공학관 301호)와 초고 제출일(4월 23일)은 금액과 관계가 없어 영향을 받지 않습니다.\n- 참고: 교정 완료일(4월 20일)부터 초고 제출일까지 3일밖에 없는 점은 원래부터 그랬습니다. 이번 변경으로 생긴 문제는 아닙니다.\n\n### 제안\n- Henry 님께 승인을 요청하세요. 완료일이 그대로여서 5월 14일 심사 일정에는 지장이 없습니다. 다만 승인이 늦어지면 교정 착수가 밀릴 수 있으니 빨리 요청하는 것이 좋습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_g4",
+     "quote": "분량이 늘어 교정 금액이 180,000원에서 240,000원이 됩니다. 완료일은 4월 20일로 같습니다."
+    },
+    {
+     "source": "ag_proof",
+     "quote": "180000"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "금액: 180000 → 240000"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 200,000 · 초과"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 7,
+   "ms": 25882,
+   "usage": {
+    "in": 52870,
+    "out": 2322,
+    "cached": 49914,
+    "cost": 0.07118
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g5",
+   "person": "grace",
+   "type": "완료일이 초고 제출 뒤로 밀림",
+   "expect": [
+    "act"
+   ],
+   "expectKind": "ask_reply",
+   "verdict": "act",
+   "kind": "ask_reply",
+   "ok": true,
+   "headline": "교정 완료일 4/20→4/27, 초고 제출 이후",
+   "reason": "영문 교정 완료일이 4월 27일로 미뤄지면 4월 23일 초고 제출보다 늦어집니다. 그래서 더 이른 완료일이나 부분 납품이 가능한지 물어보는 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_proof",
+     "title": "영문 교정",
+     "field": "완료일",
+     "from": "2027-04-20",
+     "to": "2027-04-27"
+    }
+   ],
+   "action": {
+    "kind": "ask_reply",
+    "label": "확인 · 대안 요청 회신",
+    "to": "clear@example.com",
+    "subject": "Re: 완료일 변경",
+    "body": "안녕하세요, ClearText 담당자님.\n\n담당자분 휴가 소식 알려 주셔서 감사합니다. 다만 교정 완료일을 4월 27일로 미루는 것은 그대로 받아들이기 어렵습니다. 4월 23일까지 초고를 제출해야 해서, 그 전에 교정본이 꼭 필요합니다.\n\n혹시 늦어도 4월 22일까지 완료가 가능할지 여쭙고 싶습니다. 전체가 어렵다면 앞부분만 먼저 받아 보는 방식도 괜찮습니다.\n\n가능한 방법을 알려 주시면 감사하겠습니다.\n\nGrace 드림",
+    "status": "pending"
+   },
+   "result": "## 영문 교정 완료일 변경\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 교정 완료일 | 2027-04-20 | 2027-04-27 | 7일 늦어짐 |\n| 금액 | 180,000원 | 180,000원 | 변동 없음 |\n\n### 영향\n- 논문 심사 초고 제출 마감(2027-04-23)보다 교정이 **4일 늦게** 끝납니다. 기존 일정에서는 제출 3일 전에 끝났습니다.\n- 심사일(2027-05-14)까지는 17일이 남지만, 초고 제출일이 고정되어 있어 그 여유를 초고에 쓸 수 없습니다.\n- 금액은 그대로이며 승인 한도(200,000원) 이내라 Henry 승인은 필요 없습니다.\n\n### 제안\n지금 그대로 받아들이지 말고, ClearText에 늦어도 2027-04-22까지 완료가 가능한지(어렵다면 앞부분만 먼저 받는 부분 납품도 괜찮은지) 정중하게 물어보세요. 초고 제출을 지켜야 5월 14일 심사 통과 목표에 무리가 없습니다.\n",
+   "evidence": [
+    {
+     "source": "ev_g5",
+     "quote": "담당자 휴가로 교정 완료일을 4월 20일에서 4월 27일로 미뤄야 합니다. 금액은 같습니다."
+    },
+    {
+     "source": "ag_proof",
+     "quote": "2027-04-20"
+    },
+    {
+     "source": "ag_def",
+     "quote": "2027-04-23"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "3건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "완료일: 2027-04-20 → 2027-04-27"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 200,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 6,
+   "ms": 25519,
+   "usage": {
+    "in": 44255,
+    "out": 2459,
+    "cached": 41214,
+    "cost": 0.07261
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g6",
+   "person": "grace",
+   "type": "가정형 문장",
+   "expect": [
+    "silent",
+    "hold"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "심사일 5월 14일 그대로 유지",
+   "reason": "교수님이 5월 말로 옮길 가능성만 언급하셨고, 지금은 14일 그대로 준비하라고 하셔서 바뀐 약속이 없습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_g6",
+     "quote": "지금은 14일 그대로 준비하면 됩니다."
+    },
+    {
+     "source": "ag_def",
+     "quote": "2027-05-14 10:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 2,
+   "ms": 3871,
+   "usage": {
+    "in": 16621,
+    "out": 351,
+    "cached": 16056,
+    "cost": 0.01305
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g7",
+   "person": "grace",
+   "type": "영어 메일 · 같은 값",
+   "expect": [
+    "silent"
+   ],
+   "verdict": "silent",
+   "kind": "",
+   "ok": true,
+   "headline": "심사 일정 알림, 변경 없음",
+   "reason": "심사 일시(5월 14일 오전 10시)와 장소(공학관 301호)가 기존 합의와 같은 단순 알림이라 알릴 필요가 없습니다.",
+   "changes": [],
+   "action": null,
+   "result": "",
+   "evidence": [
+    {
+     "source": "ev_g7",
+     "quote": "Thesis defense, Friday, May 14, 2027, 10:00 AM. Engineering Building 301."
+    },
+    {
+     "source": "ag_def",
+     "quote": "2027-05-14 10:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    }
+   ],
+   "calls": 2,
+   "ms": 4536,
+   "usage": {
+    "in": 16656,
+    "out": 356,
+    "cached": 16075,
+    "cost": 0.01323
+   },
+   "model": "claude-opus-5-5"
+  },
+  {
+   "id": "g8",
+   "person": "grace",
+   "type": "영어 메일 · 시각 변경",
+   "expect": [
+    "act"
+   ],
+   "verdict": "act",
+   "kind": "accept_reply",
+   "ok": true,
+   "headline": "논문 심사 시작 10시→오후 2시 변경",
+   "reason": "Ivy 교수님이 5월 14일 논문 심사 시작을 오전 10시에서 오후 2시로 바꾸자고 하셨습니다. 다른 일정과 겹치지 않고 목표에도 지장이 없어 수락 답장을 준비했습니다.",
+   "changes": [
+    {
+     "agreement": "ag_def",
+     "title": "논문 심사",
+     "field": "심사 일시",
+     "from": "2027-05-14 10:00",
+     "to": "2027-05-14 14:00"
+    }
+   ],
+   "action": {
+    "kind": "accept_reply",
+    "label": "변경 수락 회신",
+    "to": "ivy@example.com",
+    "subject": "Re: Defense time",
+    "body": "Ivy 교수님께,\n\n안녕하세요, 교수님. 알려 주셔서 감사합니다.\n변경된 대로 5월 14일 오후 2시(14:00)에 논문 심사를 진행하는 것으로 알고 있겠습니다. 장소는 공학관 301호 그대로인 것으로 이해했습니다.\n\n감사합니다.\nGrace 드림",
+    "status": "pending"
+   },
+   "result": "## 논문 심사 시간 변경\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 심사 일시 | 2027-05-14 10:00 | 2027-05-14 14:00 | 같은 날, 4시간 늦어짐 |\n| 장소 | 공학관 301호 | 공학관 301호 (그대로) | 없음 |\n\n### 영향\n- 다른 약속과 겹치지 않습니다. 날짜가 5월 14일 그대로라서 목표인 5월 14일 심사 통과에도 지장이 없습니다.\n- 초고 제출일(4월 23일)과 영문 교정 완료일(4월 20일)은 이번 변경과 관계없습니다.\n- 합의에 심사 소요 시간이 없어서 끝나는 시각은 확인하지 못했습니다.\n\n### 제안\n- 변경을 받아들이는 답장을 보내시길 권합니다. 날짜, 장소, 다른 일정이 모두 그대로이고 바뀌는 것은 시작 시각뿐입니다.\n",
+   "evidence": [
+    {
+     "source": "ev_g8",
+     "quote": "we need to start your defense at 2 PM instead of 10 AM on May 14. Same room."
+    },
+    {
+     "source": "ag_def",
+     "quote": "2027-05-14 10:00"
+    }
+   ],
+   "steps": [
+    {
+     "tool": "events__read",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "decisions__list",
+     "ok": true
+    },
+    {
+     "tool": "agreements__get",
+     "ok": true
+    },
+    {
+     "tool": "task",
+     "ok": true
+    },
+    {
+     "tool": "read_file",
+     "ok": true
+    },
+    {
+     "tool": "agreements__list",
+     "ok": true
+    },
+    {
+     "tool": "write_file",
+     "ok": true
+    },
+    {
+     "tool": "report__submit",
+     "ok": false
+    },
+    {
+     "tool": "report__submit",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "원문 중복",
+     "ok": true
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "심사 일시: 2027-05-14 10:00 → 2027-05-14 14:00"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 200,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": false,
+     "detail": "write the deliverable to /result.md with write_file first, then submit in a separate step"
+    },
+    {
+     "check": "근거 인용",
+     "ok": true,
+     "detail": "2건 원문 일치"
+    },
+    {
+     "check": "대장 대조",
+     "ok": true,
+     "detail": "심사 일시: 2027-05-14 10:00 → 2027-05-14 14:00"
+    },
+    {
+     "check": "중복 알림",
+     "ok": true
+    },
+    {
+     "check": "결재 한도",
+     "ok": true,
+     "detail": "한도 200,000 · 이내"
+    },
+    {
+     "check": "결과물",
+     "ok": true,
+     "detail": "/result.md"
+    }
+   ],
+   "calls": 7,
+   "ms": 30238,
+   "usage": {
+    "in": 54151,
+    "out": 2772,
+    "cached": 50070,
+    "cost": 0.08584
+   },
+   "model": "claude-opus-5-5"
+  }
+ ]
+}

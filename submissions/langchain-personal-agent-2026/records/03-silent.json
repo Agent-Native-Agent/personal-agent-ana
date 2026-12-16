@@ -17,15 +17,19 @@
   "run": {
     "id": "run_03",
     "event": "ev_03",
-    "at": "2026-12-16T09:42:11.118Z",
+    "at": "2026-12-16T11:56:19.692Z",
     "status": "done",
     "verdict": "silent",
-    "headline": "대관료 330만 원, 이미 보고된 내용",
-    "reason": "메신저로 다시 알려온 대관료 330만 원(녹화 장비 포함)은 아침 메일로 이미 보고되어 Carol 승인 요청이 진행 중입니다. 새로 바뀐 값은 없습니다.",
+    "headline": "대관료 330만 원 변경 재안내, 이미 보고됨",
+    "reason": "아침 메일로 온 대관료 3,300,000원 변경을 메신저로 다시 알려 준 것입니다. 이 변경은 이미 보고되어 결정을 기다리고 있어 새로 알릴 내용이 없습니다.",
     "evidence": [
       {
         "source": "ev_03",
         "quote": "녹화 장비까지 넣어서 총 330만 원으로 보내드렸으니 시간 되실 때 봐 주세요!"
+      },
+      {
+        "source": "ag_hall",
+        "quote": "2400000"
       }
     ],
     "changes": [],
@@ -33,7 +37,7 @@
     "result": "",
     "steps": [
       {
-        "id": "toolu_01Xs4dgpnSVCWgvYkYSu6KEd",
+        "id": "toolu_01V4te9XmMqahk6cEoqBswUQ",
         "tool": "events__read",
         "input": {
           "id": "ev_03"
@@ -42,14 +46,14 @@
         "output": "{\"id\":\"ev_03\",\"source\":\"message\",\"at\":\"2026-12-14T02:02:00.000Z\",\"from\":\"Riverside Hall 담당자\",\"subject\":\"메신저\",\"body\":\"안녕하세요~ 아침에 메일 하나 드렸어요. 녹화 장비까지 넣어서 총 330만 원으로 보내드렸으니 시간 되실 때 봐 주세요!\"}"
       },
       {
-        "id": "toolu_01Bdsp6XKhAp82PNnxqjB3s9",
+        "id": "toolu_0188NQvgFrBfTiJAoiNNsNGH",
         "tool": "agreements__list",
         "input": {},
         "ok": true,
         "output": "{\"agreements\":[{\"id\":\"ag_hall\",\"title\":\"워크숍 대관\",\"partner\":\"Riverside Hall\",\"contact\":\"hall@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"2400000\",\"시작\":\"2027-01-15 13:00\",\"종료\":\"2027-01-15 18:00\",\"장소\":\"3층 세미나홀\"}},{\"id\":\"ag_print\",\"title\":\"교재 인쇄 60부\",\"partner\":\"Paper & Co\",\"contact\":\"print@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"800000\",\"납품일\":\"2027-01-12\",\"납품 장소\":\"Riverside Hall 안내데스크\"}},{\"id\":\"ag_talk\",\"title\":\"기조 강연\",\"partner\":\"Bob\",\"contact\":\"bob@example.com\",\"status\":\"active\",\"values\":{\"강연료\":\"500000\",\"강연 시작\":\"2027-01-15 14:00\",\"강연 시간\":\"50분\"}}]}"
       },
       {
-        "id": "toolu_01SX8UKX8urdCEsjjHavbr8Q",
+        "id": "toolu_01JFavv5LCNZBDkSPRzKLeyW",
         "tool": "decisions__list",
         "input": {
           "agreement": "ag_hall"
@@ -58,7 +62,7 @@
         "output": "{\"reports\":[{\"run\":\"run_01\",\"event\":\"ev_01\",\"changes\":[{\"agreement\":\"ag_hall\",\"title\":\"워크숍 대관\",\"field\":\"금액\",\"from\":\"2400000\",\"to\":\"3300000\"}],\"action\":\"approval_request\",\"status\":\"pending\"}]}"
       },
       {
-        "id": "toolu_01Ak9xrPDCGAkqbMpvpCfmna",
+        "id": "toolu_01Vauo3AYXHbnNjDJSbZ98rp",
         "tool": "events__search",
         "input": {
           "query": "녹화"
@@ -67,16 +71,20 @@
         "output": "{\"events\":[{\"id\":\"ev_01\",\"at\":\"2026-12-14T00:10:00.000Z\",\"from\":\"Riverside Hall <hall@example.com>\",\"subject\":\"1월 15일 대관 견적 수정 안내\"},{\"id\":\"ev_02\",\"at\":\"2026-12-14T00:25:00.000Z\",\"from\":\"Riverside Hall <hall@example.com>\",\"subject\":\"1월 15일 대관 견적 수정 안내\"},{\"id\":\"ev_03\",\"at\":\"2026-12-14T02:02:00.000Z\",\"from\":\"Riverside Hall 담당자\",\"subject\":\"메신저\"}]}"
       },
       {
-        "id": "toolu_01Eih5n6zvHvCUchDK8AEd5F",
+        "id": "toolu_018WKcztqHL3EjYgcSXsWMTn",
         "tool": "report__submit",
         "input": {
           "verdict": "silent",
-          "headline": "대관료 330만 원, 이미 보고된 내용",
-          "reason": "메신저로 다시 알려온 대관료 330만 원(녹화 장비 포함)은 아침 메일로 이미 보고되어 Carol 승인 요청이 진행 중입니다. 새로 바뀐 값은 없습니다.",
+          "headline": "대관료 330만 원 변경 재안내, 이미 보고됨",
+          "reason": "아침 메일로 온 대관료 3,300,000원 변경을 메신저로 다시 알려 준 것입니다. 이 변경은 이미 보고되어 결정을 기다리고 있어 새로 알릴 내용이 없습니다.",
           "evidence": [
             {
               "source": "ev_03",
               "quote": "녹화 장비까지 넣어서 총 330만 원으로 보내드렸으니 시간 되실 때 봐 주세요!"
+            },
+            {
+              "source": "ag_hall",
+              "quote": "2400000"
             }
           ]
         },
@@ -92,18 +100,18 @@
       {
         "check": "근거 인용",
         "ok": true,
-        "detail": "1건 원문 일치"
+        "detail": "2건 원문 일치"
       }
     ],
     "calls": 3,
     "usage": {
-      "in": 18201,
-      "out": 473,
-      "cached": 17044,
-      "cost": 0.01864
+      "in": 26022,
+      "out": 499,
+      "cached": 24865,
+      "cost": 0.02073
     },
     "model": "claude-opus-5-5",
-    "ms": 6559,
-    "finishedAt": "2026-12-16T09:42:17.677Z"
+    "ms": 5685,
+    "finishedAt": "2026-12-16T11:56:25.378Z"
   }
 }

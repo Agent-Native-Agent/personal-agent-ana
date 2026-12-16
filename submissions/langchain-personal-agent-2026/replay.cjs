@@ -41,6 +41,8 @@ const VERDICT = { act: '행동', silent: '침묵', hold: '보류', withdraw: '�
   }
   console.log(`\n${records.length}건 중 ${records.length - wrong}건이 기대한 판단과 같음 · ${live ? `실제 호출 비용 약 $${records.reduce((s, r) => s + r.run.usage.cost, 0).toFixed(2)}` : '기록된 모델 응답으로 재현'}`);
   if (save) {
+    if (wrong) throw new Error('기대와 다른 판단이 있어 저장하지 않았습니다.');
+    for (const r of records) for (const f of fs.readdirSync(path.join(here, 'records'))) if (f.startsWith(`${r.event.id.replace('ev_', '')}-`)) fs.unlinkSync(path.join(here, 'records', f));
     for (const r of records) fs.writeFileSync(path.join(here, 'records', `${r.event.id.replace('ev_', '')}-${r.run.verdict}.json`), JSON.stringify(r, null, 2) + '\n');
     fs.writeFileSync(tapeFile, JSON.stringify(only ? { ...JSON.parse(fs.readFileSync(tapeFile, 'utf8')), ...tapes } : tapes, null, 1) + '\n');
     console.log('records/ 와 example/recordings.json 을 저장했습니다.');

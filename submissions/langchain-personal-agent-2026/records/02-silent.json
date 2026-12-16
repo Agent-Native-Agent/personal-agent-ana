@@ -17,7 +17,7 @@
   "run": {
     "id": "run_02",
     "event": "ev_02",
-    "at": "2026-12-16T09:42:11.117Z",
+    "at": "2026-12-16T11:56:19.691Z",
     "status": "done",
     "verdict": "silent",
     "headline": "같은 원문 재수신",
