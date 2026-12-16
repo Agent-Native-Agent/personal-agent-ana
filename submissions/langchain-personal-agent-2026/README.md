@@ -1,11 +1,21 @@
 # 타이리 변경 감시
 
-합의가 바뀔 때만 말하는 개인 에이전트 — [2026 LangChain Personal Agent Hackathon](https://aifactory.space/ko/competitions/9326) 출품
+**한국어** · [English](README.en.md)
 
-*A personal agent built on LangChain Deep Agents that compares every incoming event with what you already agreed on, and speaks only when an agreed value actually changes. The example replays without an API key: `node submissions/langchain-personal-agent-2026/replay.cjs`.*
+합의가 바뀔 때만 말하는 개인 에이전트
 
-- 설명서(10쪽): [description.pdf](description.pdf)
-- 영상(2분 48초, 자막): [demo.mp4](demo.mp4)
+> **대회 제출작.** 본 산출물은 LangChain KR(랭체인코리아)이 주최하고 AIFactory(인공지능팩토리)가 주관하는 “2026 LangChain Personal Agent Hackathon”에 제출하기 위해 작성했습니다.
+
+| | |
+|---|---|
+| 대회 | [2026 LangChain Personal Agent Hackathon](https://aifactory.space/ko/competitions/9326) — LangChain Community 공식 행사 |
+| 주최 · 주관 · 후원 | LangChain KR(랭체인코리아) · AIFactory(인공지능팩토리) · 한빛앤, Braincrew |
+| 과제 | 랭체인 Deep Agents 로 한 사람의 업무 · 학습 · 생활을 돕는 개인 에이전트 구현 |
+| 대회 주제 | “내가 매번 묻지 않아도 무엇을 해야 하는지 알아차리고, 실제로 도움이 되는 다음 단계까지 준비할 수 있는가?” |
+| 본 출품의 답 | 도착한 이벤트를 합의 대장과 비교해 바뀐 값만 알아차리고, 변경표와 보낼 글을 준비한 뒤 승인을 기다림 |
+
+- 설명서(10쪽): [한국어](description.pdf) · [English](description.en.pdf)
+- 영상(자막): [한국어](demo.mp4) · [English](demo.en.mp4)
 - 실행 기록 10건: [records/](records)
 - 예제 데이터: [example/scenario.json](example/scenario.json) — 모두 지어낸 인물 · 업체 · 금액
 - 코드: [personal/watch.js](../../personal/watch.js) · 화면 [personal/ui/watch.js](../../personal/ui/watch.js) · 테스트 [personal/personal.test.cjs](../../personal/personal.test.cjs)

@@ -5,7 +5,7 @@
 - **Work 탭이 곧 채팅입니다.** 왼쪽에 세션 목록(늘 있는 *메인* 세션과, 내가 만들거나 에이전트가 주제·미션별로 여는 세션), 오른쪽에 대화. 모든 세션이 기억·도구·권한을 함께 씁니다.
 - **ANA 코딩 채팅은 버튼 하나 뒤에 있습니다**(오른쪽 아래). 이 앱을 키우는 tmux 속 코딩 에이전트입니다 — 개인 에이전트가 못 하는 연결이나 기능을 만들어 달라고 하면 됩니다.
 - **연결은 꽂는 구조입니다.** `connectors/` 아래 폴더 하나가 연결 하나이고, 자기 도구를 선언합니다. 지금 들어 있는 것: 메모·할 일(로컬), 웹 검색, 웹 페이지 읽기, 내가 고른 폴더의 파일. 이미지·PDF·텍스트 파일을 붙일 수 있고, 검색한 답 아래에 출처가 붙으며, System › Usage 에서 사용량을 보고 월 예산 한도를 정하고, 버튼 하나로 대화를 ANA 코딩 채팅에 넘길 수 있습니다. 바깥을 바꾸는 도구는 승인을 기다립니다.
-- **변경 감시.** 합의한 금액 · 날짜 · 장소를 등록해 두면, 파일이나 메일이 도착할 때 비교해 실제로 바뀐 경우에만 보낼 글과 함께 알립니다. 키 없이 예제 재생: `node submissions/langchain-personal-agent-2026/replay.cjs` ([해커톤 출품 자료](submissions/langchain-personal-agent-2026/README.md)).
+- **변경 감시.** 합의한 금액 · 날짜 · 장소를 등록해 두면, 파일이나 메일이 도착할 때 비교해 실제로 바뀐 경우에만 보낼 글과 함께 알립니다. 키 없이 예제 재생: `node submissions/langchain-personal-agent-2026/replay.cjs`. 2026 LangChain Personal Agent Hackathon(랭체인코리아 주최) 제출작: [출품 자료](submissions/langchain-personal-agent-2026/README.md).
 
 ```sh
 git clone https://github.com/Agent-Native-Agent/personal-agent-ana ~/ana/personal-agent-ana

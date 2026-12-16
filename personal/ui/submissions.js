@@ -16,7 +16,7 @@
   function one(s) {
     const url = (f) => `/api/personal/submissions/${s.id}/file/${f}`, video = s.documents.find((d) => d.ready && /\.mp4$/.test(d.file)), c = s.competition;
     return `<div class="card pd-card sb-head"><span class="pw-src"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a> · ${esc(left(c.deadline))}</span>
-        <h2>${esc(s.title)}</h2><p>${esc(s.summary)}</p><dl class="pw-profile"><dt>팀명</dt><dd>${s.team ? esc(s.team) : '<b class="sb-todo">미정 — 제출 전 입력 필요</b>'}</dd><dt>대상</dt><dd>${esc(s.user)}</dd></dl>
+        <h2>${esc(s.title)}</h2>${s.statement ? `<p class="sb-state">${esc(s.statement)}</p>` : ''}<p>${esc(s.summary)}</p><dl class="pw-profile"><dt>팀명</dt><dd>${s.team ? esc(s.team) : '<b class="sb-todo">미정 — 제출 전 입력 필요</b>'}</dd>${c.host ? `<dt>대회</dt><dd>${esc(c.host)}</dd>` : ''}<dt>대상</dt><dd>${esc(s.user)}</dd></dl>
         <div class="pw-btns sb-l"><button class="pa-btn pri" data-demo>예제 재생</button>${s.documents.filter((d) => d.ready).map((d) => `<a class="pa-btn" href="${esc(url(d.file))}" target="_blank" rel="noopener">${esc(d.label)} <small>${size(d.size)}</small></a>`).join('')}</div></div>
       ${video ? `<section class="card pd-card"><h3>시연 영상</h3><video controls preload="metadata" playsinline src="${esc(url(video.file))}"></video></section>` : ''}
       <section class="card pd-card"><h3>제출 요건</h3><table class="sb-t"><tbody>${s.requirements.map((r) => `<tr><td><em class="${r.done ? 'ok' : 'todo'}">${r.done ? '완료' : '남음'}</em></td><th>${esc(r.name)}</th><td>${esc(r.note)}</td></tr>`).join('')}</tbody></table></section>

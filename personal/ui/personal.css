@@ -480,3 +480,4 @@ a.pa-btn { text-decoration: none; color: inherit; display: inline-flex; align-it
 .sb video { width: 100%; border-radius: var(--r-sm); background: #000; display: block; } .sb ul { margin: 0; padding-left: 18px; line-height: 1.75; font-size: 14px; }
 .sb-t { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.55; } .sb-t th { text-align: left; font-weight: 600; white-space: nowrap; } .sb-t td, .sb-t th { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line-2); vertical-align: top; } .sb-t tr:last-child > * { border-bottom: 0; } .sb-t small { display: block; color: var(--text-weak); font-weight: 400; } .sb-t th small { display: inline; }
 @media (max-width: 640px) { .sb-t th { white-space: normal; } }
+.sb .sb-state { background: var(--acc-weak); border-radius: var(--r-sm); padding: 10px 14px; margin: 10px 0; font-size: 14px; }
