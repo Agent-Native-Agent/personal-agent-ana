@@ -30,7 +30,8 @@ Team **타이리매니저** (Tyri Manager)
 | | |
 |---|---|
 | ![Morning brief](build/shots/app-brief.jpg) Morning brief: pending decisions first | ![Main chat](build/shots/app-ask.jpg) Answers “anything for me to decide today?” |
-| ![Session](build/shots/app-session.jpg) Session: a 12-step plan and working files | ![After approval](build/shots/app-approved.jpg) After approval: open in the mail app, copy, save a criterion |
+| ![Session](build/shots/app-session.jpg) Session: a 12-step plan and working files | ![After approval](build/shots/app-approved.jpg) After approval: copy, or open in the mail app |
+| ![Unresolved](build/shots/app-open.jpg) Unresolved: declined or unanswered changes | ![Message](build/shots/act.jpg) Change table, quoted evidence and message, editable before approval |
 
 ## Architecture
 
@@ -44,7 +45,9 @@ Team **타이리매니저** (Tyri Manager)
 |---|---|---|
 | memory | Goal, limit, tone and the user's own criteria in `/memory/AGENTS.md` | `personal/watch.js` |
 | skills | Rules for accepting, asking for an alternative and requesting approval. Only the needed one is read | `personal/skills/` |
-| subagents | `impact-checker` receives only the changed value and computes conflicts with other agreements | `personal/watch.js` |
+| subagents | `impact-checker` receives only the changed value and computes conflicts with other agreements. All writing denied | `personal/watch.js` |
+| harness profile | Removes the default general-purpose sub-agent and unused file tools | `registerHarnessProfile` |
+| middleware | Logs sub-agent calls, blocks delegation that contains mail text, blocks choosing a writing rule before the check | `WatchGuard`, `WatchTrace` |
 | permissions | Writing is allowed only for `/result.md`, so text inside a mail cannot alter memory or skills | `personal/watch.js` |
 | Virtual file | Change table, impact and suggestion, checked by the server before submission | `personal/watch.js` |
 | todos, summary | Plans and long context in chat sessions | `personal/engine.js` |
@@ -54,9 +57,10 @@ Team **타이리매니저** (Tyri Manager)
 1. An event arrives: a file in the inbox folder, manual entry, example replay, or Gmail (optional)
 2. If the original is identical to one already received, it stays silent without calling the model
 3. Deep Agents reads the original, the agreement list and past decisions, compares them and writes the result
-4. The server checks the quoted evidence, current values, duplicates and the approval limit. Wrong proposals are returned; three refusals put the event on hold
+4. The server checks the quoted evidence, current values, values present in the original, duplicates, the approval limit and the recipient. Wrong proposals are returned; three refusals put the event on hold
 5. Only a changed value produces an approval card, with a change table and a message
-6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again
+6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again and stays listed as unresolved
+7. When the approver’s mail arrives, a confirmation to the vendor is drafted. If a change is cancelled after a request was sent, a correction is drafted
 
 ## Run
 
@@ -69,6 +73,9 @@ npm ci
 
 # No key needed. Only the model responses are recorded; tools, checks and approval run for real
 node submissions/langchain-personal-agent-2026/replay.cjs
+
+# Server checks only: 48 stored submissions and 100 deliberately broken ones
+node submissions/langchain-personal-agent-2026/eval/recheck.cjs
 
 # With the real Claude API (about $0.65 for eleven events)
 ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/replay.cjs --live
@@ -112,6 +119,19 @@ Three people (work, daily life, study), 24 cases. The expected verdicts were com
 
 We wrote both the cases and the answers, so this does not measure accuracy on real work mail. Four uncertain cases accept either of two verdicts.
 
+Server checks were tightened after these three runs. The tightened code has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls).
+
+| Test | Cases | Result |
+|---|---|---|
+| Submissions of run2 and run3 | 48 | 48 pass; 2 were questioned once, same verdict |
+| Evidence quote not in the original | 24 | 24 blocked |
+| Recipient replaced by an unknown address | 24 | 24 blocked |
+| Value not in the original | 24 | 24 shown to the user with a warning |
+| Result file missing | 24 | 24 blocked |
+| Accepts an amount above the limit | 4 | 4 blocked |
+
+Sequences of events (confirming after approval, correcting a sent request, a stranger’s cancellation, judging again after a failure, duplicates around a withdrawal) are covered by rule tests in `personal/personal.test.cjs`.
+
 ## Existing assets and new work
 
 - Existing: [ANA v0.29.0](https://github.com/tykimos/agent-native-agent) runtime, Tyri character art
@@ -122,10 +142,10 @@ We wrote both the cases and the answers, so this does not measure accuracy on re
 
 - Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
-- The first submission of an “act” verdict is often refused, because the agent tries to write the result and submit in one step. The server returns it and the agent submits again.
-- Record c1 was run on the setup before memory, skills and the sub-agent were added.
+- Run records and evaluation runs predate the tightened server checks. The tightened code was verified by replay and rule tests, not by new real-model runs. Record c1 predates skills and the sub-agent.
+- Senders are identified by mail address only. Forged addresses are left to the mail service’s own checks.
 - Agreements are entered by the user, on screen or in chat. They are not extracted from contracts.
 - Only whole amounts in Korean won are compared. The Gmail check has been tested only with a fake connector.
-- The app's interface and the run records are in Korean
+- The app's interface and the run records are in Korean.
 
 License: code AGPL-3.0. The Tyri character has a [separate license](../../personal/tyri/ATTRIBUTION.md).

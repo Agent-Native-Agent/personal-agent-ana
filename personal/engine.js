@@ -13,7 +13,7 @@ const { ToolMessage } = require('@langchain/core/messages');
 const { ClaudeChatModel, toLc, toClaude, human, toStored, fromStored, textOf } = require('./deep');
 
 const MAX_STEPS = 24;          // 한 턴 안의 모델 호출 수 한도(하위 에이전트 · 요약 호출 포함)
-const MAX_RESULT_CHARS = 60_000;
+const MAX_RESULT_CHARS = 200_000;   // deepagents 는 8만 자가 넘는 도구 결과를 가상 파일로 옮긴다. 그보다 앞서 자르지 않는다
 
 // 에이전트 자신의 도구 — 연결이 아니라 엔진이 직접 처리한다. 모든 세션에서 쓸 수 있다.
 const BUILTIN = [
@@ -84,7 +84,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
     if (name.startsWith('watch__')) {
       const w = getWatch(); if (!w) return { error: 'the change watch is not available' };
       if (name === 'watch__status') return w.summary();
-      return { registered: w.saveAgreement({ ...input, facts: Object.fromEntries(input.facts.map((f) => [f.name, f.value])) }).title };
+      return { registered: w.saveAgreement({ title: input.title, partner: input.partner, contact: input.contact, facts: Object.fromEntries(input.facts.map((f) => [f.name, f.value])) }).title };
     }
     return null;
   }
@@ -112,6 +112,10 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
         if (block.name === 'memory__save' && store.settings().memoryConfirm !== false) {
           const ok = await approval(s, run, block, '기억', `기억해 둘까요?\n\n${String(input0(block).text || '').slice(0, 600)}`);
           if (!ok) return result('The person chose not to keep this. Nothing was saved. Do not ask again about the same fact.', true);
+        }
+        if (block.name === 'memory__forget') {
+          const m = store.memory().find((x) => x.id === input0(block).id);
+          if (m && !(await approval(s, run, block, '기억', `이 기억을 지울까요?\n\n${m.text}`))) return result('The person chose to keep it. Nothing was deleted.', true);
         }
         if (block.name === 'watch__add_agreement') {
           const i = input0(block), ok = await approval(s, run, block, '변경 감시', `합의 대장에 등록할까요?\n\n${i.title} — ${i.partner}${i.contact ? ` (${i.contact})` : ''}\n${i.facts.map((f) => `${f.name}: ${f.value}`).join('\n')}`.slice(0, 1200));

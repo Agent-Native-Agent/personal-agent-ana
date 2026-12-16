@@ -51,6 +51,10 @@
     {
       "label": "검증 결과 2회차",
       "file": "eval/results-run3.json"
+    },
+    {
+      "label": "서버 검증 시험",
+      "file": "eval/recheck.json"
     }
   ],
   "requirements": [
@@ -94,17 +98,17 @@
     {
       "name": "실제 유용성",
       "points": 30,
-      "evidence": "변경표, 다른 합의에 미치는 영향, 바로 보낼 글을 한 카드로 제공. 승인하면 메일 앱에 내용이 채워져 열림"
+      "evidence": "변경표, 원문 근거, 다른 합의에 미치는 영향, 바로 보낼 글을 한 카드로 제공. 글을 고쳐 승인하면 메일 앱에 채워져 열리고, 답하지 않은 변경은 미해결로 남음"
     },
     {
       "name": "판단 정확성",
       "points": 25,
-      "evidence": "별도 검증 세트 24건을 두 번 실행해 48 / 48 일치(자체 작성 자료). 재수신 · 같은 사실 · 광고에는 침묵, 정정 메일이 오면 제안 철회"
+      "evidence": "별도 검증 세트 24건을 두 번 실행해 48 / 48 일치(자체 작성 자료). 망가뜨린 제출문 100건은 서버가 76건 차단, 24건 경고 표시"
     },
     {
       "name": "작업 완수",
       "points": 20,
-      "evidence": "Deep Agents 의 메모리 · 스킬 · 서브에이전트 · 권한 · 가상 파일로 조회, 충돌 검토, 결과물 작성, 제출까지 수행. 키 없이 같은 장면을 재생"
+      "evidence": "Deep Agents 의 메모리 · 스킬 · 서브에이전트 · 권한 · 미들웨어 · 가상 파일로 조회, 충돌 검토, 결과물 작성, 제출까지 수행. 키 없이 같은 장면을 재생"
     },
     {
       "name": "개인화",
@@ -114,14 +118,14 @@
     {
       "name": "통제 · 추적",
       "points": 10,
-      "evidence": "승인 전에는 대장과 발신함이 바뀌지 않음. 입력 · 인용 · 도구 호출 · 서버 검증 · 결정이 실행마다 기록됨"
+      "evidence": "에이전트는 승인 없이 대장과 발신함을 바꾸지 못함. 입력 · 인용 · 도구 호출 · 서버 검증 · 당시 기준 · 결정을 실행마다 기록"
     }
   ],
   "limits": [
     "승인한 글을 자동으로 발송하지 않습니다. 파일로 저장하고 메일 앱에 채워 주며, 보내기는 사용자가 직접 누릅니다.",
     "검증 세트 24건과 정답은 개발자가 직접 작성했습니다. 실제 업무 메일에서의 정확도는 측정하지 않았습니다.",
-    "행동 판단은 첫 제출이 자주 반려됩니다. 결과물 작성과 제출을 같은 단계에서 시도하기 때문이며, 서버가 되돌려 다시 제출하게 합니다.",
-    "기록 c1 은 메모리 · 스킬 · 서브에이전트 적용 전 구성에서 실행한 것입니다.",
+    "실행 기록과 검증 세트는 서버 검증을 강화하기 전에 실행했습니다. 강화한 코드는 기록 재생과 규칙 시험으로 확인했고, 실제 모델로는 다시 실행하지 않았습니다. 기록 c1 은 스킬 · 서브에이전트 적용 전 구성입니다.",
+    "보낸 사람은 메일 주소로만 확인합니다. 주소 위조는 메일 서비스의 검사에 의존합니다.",
     "합의 대장은 사용자가 화면이나 대화로 등록합니다. 계약서에서 자동으로 뽑지 않습니다.",
     "금액은 원화 정수만 비교합니다. Gmail 확인은 가짜 커넥터로만 시험했습니다."
   ],
@@ -129,8 +133,8 @@
   "limitsEn": [
     "Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.",
     "We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.",
-    "The first submission of an “act” verdict is often refused, because the agent tries to write the result and submit in one step. The server returns it and the agent submits again.",
-    "Record c1 was run on the setup before memory, skills and the sub-agent were added.",
+    "Run records and evaluation runs predate the tightened server checks. The tightened code was verified by replay and rule tests, not by new real-model runs. Record c1 predates skills and the sub-agent.",
+    "Senders are identified by mail address only. Forged addresses are left to the mail service’s own checks.",
     "Agreements are entered by the user, on screen or in chat. They are not extracted from contracts.",
     "Only whole amounts in Korean won are compared. The Gmail check has been tested only with a fake connector."
   ]

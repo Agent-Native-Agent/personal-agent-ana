@@ -40,12 +40,15 @@ function toClaude(lc, expand) {
     const type = m.getType ? m.getType() : m._getType();
     if (type === 'system') { const t = textOf(m.content); if (t) system.push(t); }
     else if (type === 'human') {
-      const raw = m.additional_kwargs && m.additional_kwargs.raw;
+      // deepagents 가 긴 입력을 가상 파일로 옮기고 미리보기로 바꿨으면, 원래 블록이 아니라 바뀐 내용을 보낸다
+      const raw = m.additional_kwargs && !m.additional_kwargs.lc_evicted_to ? m.additional_kwargs.raw : undefined;
       const blocks = raw === undefined ? [{ type: 'text', text: textOf(m.content) || ' ' }] : typeof raw === 'string' ? [{ type: 'text', text: raw || ' ' }] : raw.flatMap(expand);
       add('user', blocks);
     } else if (type === 'ai') {
-      const raw = m.additional_kwargs && m.additional_kwargs.raw;
-      const blocks = Array.isArray(raw) && raw.length ? raw : [...(textOf(m.content) ? [{ type: 'text', text: textOf(m.content) }] : []), ...(m.tool_calls || []).map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args || {} }))];
+      const raw = m.additional_kwargs && m.additional_kwargs.raw, args = new Map((m.tool_calls || []).map((c) => [c.id, c.args || {}]));
+      // 미들웨어가 오래된 도구 입력을 줄였으면 줄인 값을 보낸다
+      const now = Array.isArray(raw) ? raw.map((b) => (b.type === 'tool_use' && args.has(b.id) && JSON.stringify(args.get(b.id)) !== JSON.stringify(b.input) ? { ...b, input: args.get(b.id) } : b)) : raw;
+      const blocks = Array.isArray(now) && now.length ? now : [...(textOf(m.content) ? [{ type: 'text', text: textOf(m.content) }] : []), ...(m.tool_calls || []).map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args || {} }))];
       if (blocks.length) messages.push({ role: 'assistant', content: blocks });
     } else if (type === 'tool') {
       add('user', [{ type: 'tool_result', tool_use_id: m.tool_call_id, content: textOf(m.content) || (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)) || '(empty)', ...(m.status === 'error' ? { is_error: true } : {}) }]);
@@ -56,12 +59,12 @@ function toClaude(lc, expand) {
 
 class ClaudeChatModel extends BaseChatModel {
   // call({ system, messages, tools, main }) → Claude 응답 메시지.  main: 사람과 말하는 본 에이전트의 호출인가(하위 에이전트 · 요약이 아닌가)
-  constructor({ call, expand, tools = [] }) { super({}); this.call = call; this.expand = expand; this.tools = tools; }
+  constructor({ call, expand, tools = [], modelName = '' }) { super({}); if (modelName) this.modelName = modelName; this.call = call; this.expand = expand; this.tools = tools; }
   static lc_name() { return 'ClaudeChatModel'; }
   _llmType() { return 'claude-provider'; }
   bindTools(tools) {
     const defs = (tools || []).map((t) => { const f = convertToOpenAITool(t).function; return { name: f.name, description: f.description || '', input_schema: f.parameters || { type: 'object', properties: {} } }; });
-    return new ClaudeChatModel({ call: this.call, expand: this.expand, tools: defs });
+    return new ClaudeChatModel({ call: this.call, expand: this.expand, tools: defs, modelName: this.modelName });
   }
   async _generate(lcMessages, options) {
     const { system, messages } = toClaude(lcMessages, this.expand);

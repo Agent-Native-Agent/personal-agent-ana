@@ -35,7 +35,7 @@
 | 모델 ⇄ 도구 반복 루프 | DeepAgents | 적용 | `engine.js` `turn()` → `agent.stream()` |
 | 계획 도구 `write_todos` | LangChain `todoListMiddleware` | 적용 | 세션별 보관 |
 | 가상 파일 `ls` · `read_file` · `write_file` · `edit_file` · `delete` · `glob` · `grep` | DeepAgents FilesystemMiddleware | 적용 | 가상 파일 — 세션 상태에만 저장, 실제 디스크 아님 |
-| 서브에이전트 `task` | DeepAgents SubAgentMiddleware | 적용 | 범용 1종 · 동일 도구 · `task` 재호출 불가 |
+| 서브에이전트 `task` | DeepAgents SubAgentMiddleware | 적용 | 대화: 범용 1종 · 동일 도구. 변경 감시: `impact-checker` 1종만, 합의 대장 읽기 전용 |
 | 대화 요약 | DeepAgents SummarizationMiddleware | 적용 | 약 17만 토큰 초과 시 앞부분 요약 · 최근 6개 유지 |
 | 미완료 도구 호출 정리 | DeepAgents patchToolCalls | 적용 | + 재시작 시 화면 기록 보정(`repair`) |
 | 대용량 입력 · 도구 결과 오프로드 | DeepAgents | 적용 | 매우 긴 메시지는 가상 파일로 옮기고 미리보기만 전달 |
@@ -45,7 +45,9 @@
 | 프롬프트 캐시 | 자체 | 적용 | 모델 어댑터에서 `cache_control` |
 | 모델 통제(예산 · 호출 수 · 사용량) | 자체 | 적용 | 모델 어댑터 |
 | `ChatAnthropic` (LangChain 기본 Claude 모델) | LangChain | 미사용 | 자체 어댑터로 대체 — Claude 전용 기능 · 테스트 경로 일치 목적 |
-| 체크포인터 · 스킬 · 메모리 파일(AGENTS.md) | DeepAgents | 미사용 | — |
+| 스킬 · 메모리 파일(AGENTS.md) · 권한 | DeepAgents | 적용(변경 감시) | 작성 규칙 3종 · 사용자 기준 · 쓰기는 `/result.md` 만 |
+| harness profile · 미들웨어 | DeepAgents · LangChain | 적용(변경 감시) | 범용 서브에이전트와 쓰지 않는 파일 도구 제거 · 위임 내용과 순서 검사 · 서브에이전트 호출 기록 |
+| 체크포인터 | LangGraph | 미사용 | 승인 대기는 서버 기록으로 처리 |
 | 아침 브리핑 | 자체 | 적용 | 에이전트 아님 — 모델 1회 호출 (`brief.js`) |
 
 ### 2.1 DeepAgents 특징
@@ -324,9 +326,9 @@
 |---|---|---|
 | 이벤트 수신 | inbox 폴더(5초) · 직접 입력 · 예제 재생 · Gmail(선택, 5분) | 없음 |
 | 사전 차단 | 원문 해시가 같으면 침묵 | 없음 |
-| 판단 | DeepAgents — 원문 · 합의 대장 · 지난 결정 조회, `/result.md` 작성, `report__submit` | 최대 14회 |
-| 서버 검증 | 근거 인용 · 대장 대조 · 중복 알림 · 결재 한도 · 결과물. 세 번 반려 시 보류 | 없음 |
-| 사용자 결정 | 승인 시 outbox 저장, 변경 수락이면 대장 수정. 거절한 변경은 다시 알리지 않음 | 없음 |
+| 판단 | DeepAgents — 원문 · 합의 대장 · 지난 결정 조회, `/result.md` 작성, `report__submit` | 최대 20회 |
+| 서버 검증 | 근거 인용 · 대장 대조 · 원문 값 · 중복 알림 · 결재 한도 · 받는 사람 · 결과물 · 철회 권한. 세 번 반려 시 보류 | 없음 |
+| 사용자 결정 | 승인 시 outbox 저장, 변경 수락이면 대장 수정. 승인 전 글 수정 가능. 거절 · 답 대기 건은 미해결 변경에 표시 | 없음 |
 
 - 판단 종류: 제안 · 침묵 · 보류 · 철회
 - 예제 재생: 기록된 모델 응답 사용, 내 데이터와 분리(`watch-demo/`), 과금 없음
@@ -355,6 +357,7 @@
 | `personal/connectors.js` | 커넥터 로더 · 도구 목록 · 활성화 관리 · 시크릿 전달 |
 | `personal/brief.js` | 아침 브리핑 |
 | `personal/watch.js` | 변경 감시 — 이벤트 수신 · DeepAgents 판단 · 서버 검증 · 결정 |
+| `personal/watch-facts.js` | 원문의 금액 · 날짜 · 시각 읽기 (서버 검증용) |
 | `personal/submissions.js` | 출품 자료 목록 · 파일 제공 |
 | `personal/store.js` | 데이터 폴더 읽기 · 쓰기 |
 | `connectors/<id>/connector.js` | 커넥터 선언 |

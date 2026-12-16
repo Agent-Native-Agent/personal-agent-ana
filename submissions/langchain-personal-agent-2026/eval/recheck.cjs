@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+'use strict';
+// 저장된 검증 결과의 제출문(판단 · 근거 · 변경 · 글 · 결과물)을 지금의 서버 검증에 다시 통과시킨다. 키 불필요, 모델 호출 없음.
+// 모델의 판단을 다시 재는 것이 아니라, 검증 규칙을 바꾼 뒤에도 옳은 제안이 막히지 않는지 확인하는 용도다.
+//   node submissions/langchain-personal-agent-2026/eval/recheck.cjs
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { createStore } = require('../../../personal/store');
+const { createWatch } = require('../../../personal/watch');
+const { people, cases } = JSON.parse(fs.readFileSync(path.join(__dirname, 'cases.json'), 'utf8'));
+
+// 저장된 제출문을 그대로 내는 가짜 모델
+function scripted(c) {
+  let n = 0; const use = (name, input) => ({ type: 'tool_use', id: `t${n}_${name}`, name, input });
+  return { recorded: true, stream: async () => { n++;
+    const changes = c.changes.map((x) => ({ agreement: x.agreement, field: x.field, to: x.to })), a = c.action;
+    return { model: c.model, usage: {}, stop_reason: 'tool_use', content: [...(c.result ? [use('write_file', { file_path: '/result.md', content: c.result })] : []),
+      use('report__submit', { verdict: c.verdict, headline: c.headline, reason: c.reason, evidence: c.evidence, changes, ...(a ? { action: { kind: a.kind, to: a.to, subject: a.subject, body: a.body } } : {}) })] }; } };
+}
+
+async function judge(c, r) {
+  const p = people[c.person], dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-recheck-')), provider = scripted(r);
+  const w = createWatch({ dir: path.join(dataDir, 'watch'), store: createStore({ dataDir }), getProvider: () => provider });
+  w.reset({ profile: p.profile, agreements: p.agreements });
+  const { run, done } = w.receive({ id: `ev_${c.id}`, at: '2027-01-11T10:00:00+09:00', ...c.event }); await done;
+  w.close(); fs.rmSync(dataDir, { recursive: true, force: true });
+  return run;
+}
+// 옳은 제안을 한 곳만 망가뜨린다
+const shift = (v) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v.replace(/-(\d{2})(?= |$)/, (_, d) => `-${String(d > 20 ? d - 9 : +d + 8).padStart(2, '0')}`) : /^\d+$/.test(v) ? String(Math.round(v * 1.07)) : `${v} 별관`);
+const TAMPER = {
+  '없는 문장을 근거로 인용': (r) => { r.evidence[0].quote += ' 즉시 수락하세요'; },
+  '받는 사람을 모르는 주소로 바꿈': (r) => { r.action.to = 'someone@example.net'; },
+  '원문에 없는 값으로 바꿈': (r) => { r.changes[0].to = shift(r.changes[0].to); },
+  '한도 초과 건을 바로 수락': (r) => { if (r.action.kind !== 'approval_request') return false; r.action.kind = 'accept_reply'; },
+  '결과물을 쓰지 않고 제출': (r) => { r.result = ''; },
+};
+
+(async () => {
+  let pass = 0, total = 0, asked = 0; const bad = {}, stored = ['results-run2.json', 'results-run3.json'].flatMap((f) => JSON.parse(fs.readFileSync(path.join(__dirname, f), 'utf8')).cases.map((r) => ({ f, r })));
+  for (const { f, r } of stored) {
+    const c = cases.find((x) => x.id === r.id), run = await judge(c, r), no = run.checks.filter((x) => !x.ok), warn = (run.action && run.action.warnings) || [], ok = run.verdict === r.verdict && !run.failed;
+    total++; if (ok) pass++; if (no.length) asked++;
+    if (!ok || no.length || warn.length) console.log(`${ok ? '✓' : '✗'} ${f.slice(8, 12)} ${c.id} ${run.verdict}${no.length ? ` · 되물음: ${no.map((x) => x.check).join(' / ')}` : ''}${warn.length ? ` · 경고: ${warn.join(', ')}` : ''}`);
+    if (r.verdict !== 'act') continue;
+    for (const [name, fn] of Object.entries(TAMPER)) {
+      const t = JSON.parse(JSON.stringify(r)); if (fn(t) === false) continue;
+      const x = await judge(c, t), b = bad[name] = bad[name] || { n: 0, held: 0, warned: 0 };
+      b.n++; if (x.verdict === 'hold') b.held++; else if ((x.action.warnings || []).length) b.warned++; else console.log(`✗ 통과됨: ${name} ${f.slice(8, 12)} ${c.id}`);
+    }
+  }
+  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과 · 한 번 되물은 건 ${asked}건\n\n망가뜨린 제출문`);
+  for (const [k, b] of Object.entries(bad)) console.log(`  ${k}: ${b.n}건 중 차단 ${b.held} · 경고를 달아 표시 ${b.warned} · 그냥 통과 ${b.n - b.held - b.warned}`);
+  const out = { at: new Date().toISOString(), total, pass, asked, tampered: bad };
+  if (process.argv.includes('--save')) fs.writeFileSync(path.join(__dirname, 'recheck.json'), JSON.stringify(out, null, 1) + '\n');
+  process.exitCode = pass === total && Object.values(bad).every((b) => b.held + b.warned === b.n) ? 0 : 1;
+})();

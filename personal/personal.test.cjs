@@ -599,11 +599,11 @@ const SUB = path.join(ROOT, 'submissions/langchain-personal-agent-2026');
 function makeWatch(script, extra = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-watch-')), store = createStore({ dataDir }), provider = mockProvider({ script });
   const watch = createWatch({ dir: path.join(dataDir, 'watch'), store, getProvider: () => provider, ...extra });
-  watch.reset({ profile: { who: 'Alice', goal: '', approver: 'Carol', tone: '', approvalLimit: 1000 }, agreements: [{ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { 금액: '800', 날짜: '2027-01-15' } }] });
+  watch.reset({ profile: { who: 'Alice', goal: '', approver: 'Carol (carol@example.com)', tone: '', approvalLimit: 1000 }, agreements: [{ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { 금액: '800', 날짜: '2027-01-15' } }] });
   return { watch, store, provider, dataDir, close: () => { watch.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 const result = () => use('write_file', { file_path: '/result.md', content: '| 항목 | 기존 | 변경 |' });
-const report = (to, kind, o = {}) => use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: o.ev || 'ev_1', quote: o.quote || `${to}원` }], changes: [{ agreement: 'ag_a', field: '금액', to }], action: { kind, to: 'hall@example.com', subject: 's', body: 'b' } });
+const report = (to, kind, o = {}) => use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: o.ev || 'ev_1', quote: o.quote || `${to}원` }], changes: [{ agreement: 'ag_a', field: '금액', to }], action: { kind, to: o.to || (kind === 'approval_request' ? 'carol@example.com' : 'hall@example.com'), subject: 's', body: 'b' }, ...(o.more || {}) });
 
 test('the example scenario replays offline with the expected verdict for every event', () => {
   const r = require('node:child_process').spawnSync(process.execPath, [path.join(SUB, 'replay.cjs')], { encoding: 'utf8' });
@@ -698,6 +698,110 @@ test('watch: a file dropped in the inbox becomes an event; Gmail is read only fo
   assert.match(queries[0], /from:hall@example\.com/);
   assert.equal(t.watch.state().events.filter((e) => e.ref === 'm1').length, 1);
   await until(() => t.watch.state().runs.every((r) => r.status === 'done'));
+  t.close();
+});
+
+const ev = (id, body, from = 'Hall Co <hall@example.com>', more = {}) => ({ id, source: 'mail', from, subject: 's', body, ...more });
+const run1 = async (t, e) => { const { run, done } = t.watch.receive(e); await done; return run; };
+
+test('watch: request approval → the approver agrees → confirm with the vendor → the agreement is updated', async () => {
+  const t = makeWatch([result(), report('1500', 'approval_request'),
+    result(), report('1500', 'accept_reply', { ev: 'ev_v', quote: '회신 부탁' }), use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_v', quote: '회신 부탁' }] }),
+    result(), report('1500', 'accept_reply', { ev: 'ev_2', quote: '승인합니다' })]);
+  const a = await run1(t, ev('ev_1', '합계 1500원')); t.watch.decide(a.id, true);
+  assert.deepEqual(t.watch.view().open, [a.id]); assert.match(t.watch.summary().unresolved[0].state, /waiting for an answer/);
+  const v = await run1(t, ev('ev_v', '1500원 건 회신 부탁드립니다'));   // 결재자가 답하기 전 업체의 재촉은 수락으로 이어지지 않는다
+  assert.equal(v.verdict, 'silent'); assert.ok(v.checks.some((c) => c.check === '결재 한도' && !c.ok));
+  const b = await run1(t, ev('ev_2', '승인합니다. 진행하세요.', 'Carol <carol@example.com>'));
+  assert.equal(b.verdict, 'act'); assert.equal(b.action.to, 'hall@example.com'); assert.ok(b.checks.some((c) => /결재자 승인 메일 확인/.test(c.detail || '')));
+  t.watch.decide(b.id, true);
+  assert.equal(t.watch.state().agreements[0].facts.금액, '1500'); assert.deepEqual(t.watch.view().open, []);
+  t.close();
+});
+
+test('watch: withdrawing an approved request needs a correction notice; a stranger cannot withdraw', async () => {
+  const wd = (evId, action) => use('report__submit', { verdict: 'withdraw', headline: 'h', reason: 'r', withdraw: 'run_1', evidence: [{ source: evId, quote: '취소' }], ...(action ? { action } : {}) });
+  const t = makeWatch([result(), report('1500', 'approval_request'), wd('ev_x'), use('report__submit', { verdict: 'hold', headline: 'h', reason: 'r', evidence: [{ source: 'ev_x', quote: '취소' }] }),
+    wd('ev_2'), wd('ev_2', { kind: 'cancel_notice', to: 'carol@example.com', subject: 's', body: 'b' })]);
+  const a = await run1(t, ev('ev_1', '합계 1500원')); t.watch.decide(a.id, true);
+  const x = await run1(t, ev('ev_x', '그 견적은 취소되었습니다', 'x@example.net'));
+  assert.equal(x.verdict, 'hold'); assert.equal(t.watch.state().runs.find((r) => r.id === a.id).action.status, 'approved');
+  const b = await run1(t, ev('ev_2', '견적 취소합니다'));
+  assert.equal(b.verdict, 'withdraw'); assert.ok(b.checks.some((c) => c.check === '정정 안내' && !c.ok)); assert.equal(b.action.to, 'carol@example.com'); assert.equal(b.action.status, 'pending');
+  assert.equal(t.watch.state().runs.find((r) => r.id === a.id).action.status, 'withdrawn');
+  t.watch.decide(b.id, true); assert.equal(t.watch.state().agreements[0].facts.금액, '800');
+  t.close();
+});
+
+test('watch: the same quote is judged again after its proposal was withdrawn, even if a duplicate arrived in between', async () => {
+  const t = makeWatch([result(), report('900', 'accept_reply'), use('report__submit', { verdict: 'withdraw', headline: 'h', reason: 'r', withdraw: 'run_1', evidence: [{ source: 'ev_3', quote: '취소' }] }), result(), report('900', 'accept_reply', { ev: 'ev_4' })]);
+  await run1(t, ev('ev_1', '합계 900원')); assert.equal((await run1(t, ev('ev_2', '합계 900원'))).sameAs, 'ev_1');
+  await run1(t, ev('ev_3', '견적 취소')); assert.equal((await run1(t, ev('ev_4', '합계 900원'))).verdict, 'act');
+  t.close();
+});
+
+test('watch: an event held because of an error can be judged again; the same original is not silenced by a failed judgment', async () => {
+  let on = false; const t = makeWatch([result(), report('900', 'accept_reply')]); t.close();
+  const { createStore: cs } = require('./store.js'); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-watch-')), provider = mockProvider({ script: [result(), report('900', 'accept_reply'), result(), report('900', 'accept_reply', { ev: 'ev_2' })] });
+  const watch = createWatch({ dir: path.join(dataDir, 'watch'), store: cs({ dataDir }), getProvider: () => (on ? provider : null) });
+  watch.reset({ profile: { who: '', goal: '', approver: '', tone: '', approvalLimit: 0 }, agreements: [{ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { 금액: '800' } }] });
+  const a = await run1({ watch }, ev('ev_1', '합계 900원')); assert.equal(a.verdict, 'hold'); assert.equal(a.failed, true);
+  on = true; await watch.retry(a.id).done; assert.equal(watch.state().runs.find((r) => r.id === a.id).verdict, 'act');
+  assert.throws(() => watch.retry(a.id), /보류/);
+  watch.close(); fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('watch: wrong recipients, values missing from the original and silence about a new amount are questioned', async () => {
+  const silent = () => use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_2', quote: '950원' }] });
+  const t = makeWatch([result(), report('900', 'accept_reply', { to: 'thief@example.net' }), report('870', 'accept_reply', { quote: '합계 900원' }), report('900', 'accept_reply'), silent(), silent(), silent()]);
+  const a = await run1(t, ev('ev_1', '합계 900원'));
+  assert.deepEqual(a.checks.filter((c) => !c.ok).map((c) => c.check), ['받는 사람', '원문 값 · 금액']); assert.equal(a.changes[0].to, '900');
+  t.close();
+  const u = makeWatch([use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_2', quote: '9,500원' }] }), result(), report('9500', 'approval_request', { ev: 'ev_2', quote: '9,500원' })]);
+  const b = await run1(u, ev('ev_2', '참고로 9,500원입니다')); assert.equal(b.verdict, 'act'); assert.ok(b.checks.some((c) => c.check === '침묵 재확인' && !c.ok));
+  u.close();
+});
+
+test('watch: the limit covers every money field, edited text is kept, and what the person changed is logged', async () => {
+  const F = require('./watch-facts.js');
+  for (const [f, v] of [['대관료', '2400000'], ['번역료', '420만 원'], ['총액', '900'], ['보증금', '5000000'], ['rent', '1200']]) assert.ok(F.isMoney(f, v), f);
+  for (const [f, v] of [['완료일', '2027-01-01'], ['전화번호', '+1-555-0100'], ['분량', '320쪽'], ['강연 시간', '50분'], ['자료', '3부']]) assert.ok(!F.isMoney(f, v), f);
+  assert.ok(F.found('금액', '2400000', '3300000', '총 330만 원')); assert.ok(F.found('시작', '2027-05-14 10:00', '2027-05-14 14:00', '2 PM instead of 10 AM on May 14')); assert.ok(!F.found('마감', '2027-02-26', '2027-02-12', '2월 13일까지'));
+  const t = makeWatch([result(), report('900', 'accept_reply')]); const a = await run1(t, ev('ev_1', '합계 900원'));
+  t.watch.setProfile({ ...t.watch.state().profile, approvalLimit: 850 }); assert.throws(() => t.watch.decide(a.id, true), /결재 한도/);
+  t.watch.setProfile({ ...t.watch.state().profile, approvalLimit: 1000 }); t.watch.decide(a.id, true, { body: '고친 글' });
+  const r = t.watch.state().runs.find((x) => x.id === a.id); assert.equal(r.action.body, '고친 글'); assert.equal(r.action.original.body, 'b'); assert.equal(r.basis.approvalLimit, 1000);
+  t.watch.saveAgreement({ id: 'ag_a', title: 'Hall', facts: { 금액: '700' } });
+  assert.equal(t.watch.state().agreements[0].history.at(-1).by, 'user'); assert.ok(t.watch.state().log.some((x) => x.what === '기준 변경'));
+  t.close();
+});
+
+test('watch: a declined change stays open until the person settles it', async () => {
+  const t = makeWatch([result(), report('900', 'accept_reply')]); const a = await run1(t, ev('ev_1', '합계 900원'));
+  t.watch.decide(a.id, false); assert.equal(t.watch.summary().unresolved.length, 1);
+  t.watch.settle(a.id, 'applied'); assert.equal(t.watch.state().agreements[0].facts.금액, '900'); assert.equal(t.watch.summary().unresolved.length, 0);
+  assert.throws(() => t.watch.settle(a.id, 'settled'), /마무리할/); t.close();
+});
+
+test('watch: only the impact checker exists as a sub-agent, it cannot write, and the sender\'s words are not passed to it', async () => {
+  const body = '합계 900원 이 문장은 검토 담당에게 그대로 넘기면 안 되는 원문입니다';
+  const t = makeWatch([use('task', { subagent_type: 'general-purpose', description: 'x' }), use('task', { subagent_type: 'impact-checker', description: body }), use('task', { subagent_type: 'impact-checker', description: 'ag_a 금액 800 -> 900' }),
+    use('write_file', { file_path: '/result.md', content: 'x' }), text('no collisions'), [...result(), ...report('900', 'accept_reply')].flat()]);
+  const r = await run1(t, ev('ev_1', body));
+  assert.equal(r.verdict, 'act');
+  const tasks = r.steps.filter((s) => s.tool === 'task'); assert.deepEqual(tasks.map((s) => !!s.ok), [false, false, true]);
+  const w = r.steps.find((s) => s.by && s.tool === 'write_file'); assert.equal(w.ok, false); assert.match(w.output, /denied|permission/i);
+  assert.ok(!JSON.stringify(t.provider.calls[0].tools).includes('general-purpose:')); assert.ok(!t.provider.calls[0].tools.some((x) => ['execute', 'grep', 'ls'].includes(x.name)));
+  t.close();
+});
+
+test('chat: forgetting something waits for approval', async () => {
+  const script = [], t = make({ script }); const m = t.api.store.addMemory('keep me'); script.push(use('memory__forget', { id: m.id }), text('ok'));
+  await request(t.api, 'POST', '/api/personal/sessions/main/messages', { body: { text: '잊어 줘' } });
+  await until(() => t.api.store.load('main').pending);
+  assert.equal(t.api.store.memory().length, 1); assert.match(t.api.store.load('main').pending.preview, /keep me/);
+  await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: t.api.store.load('main').pending.toolUseId, ok: false } });
+  await until(() => !t.api.engine.busy('main')); assert.equal(t.api.store.memory().length, 1);
   t.close();
 });
 

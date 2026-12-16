@@ -26,28 +26,46 @@
     <div class="pw-seg" role="group" aria-label="데이터"><button data-space="mine">내 데이터</button><button data-space="demo">예제 재생</button></div></header><div class="pw-body" data-w="body"></div><dialog class="pa-dialog wide" data-w="dialog"></dialog>`;
   root.appendChild(pane);
   const w = (n) => pane.querySelector(`[data-w="${n}"]`), dialog = w('dialog');
-  let space = 'mine', data = null, sig = '', opened = new Set();
+  let space = 'mine', data = null, sig = '', editing = '', told = null, opened = new Set();
 
   const changeTable = (r) => `<table class="pw-diff"><thead><tr><th>합의</th><th>항목</th><th>기존</th><th>변경</th></tr></thead><tbody>${r.changes.map((c) => `<tr><td>${esc(c.title)}</td><td>${esc(c.field)}</td><td><del>${esc(val(c.field, c.from))}</del></td><td><b>${esc(val(c.field, c.to))}</b></td></tr>`).join('')}</tbody></table>`;
   // 승인한 글을 사용자의 메일 앱에서 연다 — 보내기는 사용자가 직접 누른다
   const addr = (to) => (/[^\s<>()",;]+@[^\s<>()",;]+/.exec(to) || [''])[0];
   const sendBtns = (r) => `<div class="pw-btns"><button class="pa-btn" data-copy="${esc(r.id)}">복사</button>${addr(r.action.to) ? `<a class="pa-btn pri" href="mailto:${esc(encodeURIComponent(addr(r.action.to)).replace('%40', '@'))}?subject=${encodeURIComponent(r.action.subject)}&amp;body=${encodeURIComponent(r.action.body)}">메일 앱으로 열기</a>` : ''}</div>`;
-  const holdCard = (r) => `<article class="pw-card hold" data-run="${esc(r.id)}"><h3>${esc(r.headline)}</h3><p>${esc(r.reason)}</p>${r.source ? `<p class="pw-src">${esc(r.source.from || '')} · ${esc(r.source.subject)}</p>` : ''}${space === 'mine' ? '<div class="pw-btns"><button class="pa-btn" data-ack>확인함</button></div>' : ''}</article>`;
+  const holdCard = (r) => `<article class="pw-card hold" data-run="${esc(r.id)}"><h3>${esc(r.headline)}</h3><p>${esc(r.reason)}</p>${r.source ? `<p class="pw-src">${esc(r.source.from || '')} · ${esc(r.source.subject)}</p>` : ''}${space === 'mine' ? '<div class="pw-btns"><button class="pa-btn" data-ack>확인함</button><button class="pa-btn pri" data-retry>다시 판단</button></div>' : ''}</article>`;
+  // 서버가 반려한 이유(모델에게는 영어로 돌려준다)를 화면에는 우리말로 적는다
+  const WHY = { '근거 인용': '원문에 없는 문장을 인용함', '대장 대조': '대장의 항목 · 형식과 맞지 않음', '중복 알림': '이미 알린 변경', '결재 한도': '한도와 행동이 맞지 않음', '받는 사람': '등록된 상대나 결재자가 아닌 주소', '결과물': '결과물을 작성하지 않음', '행동': '행동에 필요한 값이 빠짐', '형식': '필수 항목이 빠짐', '철회 대상': '철회할 수 없는 제안', '철회 권한': '합의 상대가 아닌 사람의 철회', '정정 안내': '보낸 요청을 정정하는 글이 빠짐', '침묵 재확인': '처음 보는 금액 · 날짜가 있어 다시 확인시킴' };
+  const why = (c) => (c.ok ? c.detail || '' : WHY[c.check] || (/^원문 값/.test(c.check) ? '새 값이 원문에서 확인되지 않음' : ''));
+  const day = (d) => { const n = Math.round((Date.parse(`${d}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n < 0 ? '기한 지남' : n === 0 ? '오늘까지' : `${n}일 남음`; };
+  const due = (r) => (r.replyBy ? `<p class="pw-due">회신 기한 ${esc(r.replyBy)}${space === 'mine' ? ` · ${day(r.replyBy)}` : ''}</p>` : '');
+  const warn = (r) => ((r.action && r.action.warnings) || []).map((x) => `<p class="pw-warn">확인 필요 · ${esc(x)}</p>`).join('');
   const SKILL = { 'accept-change': '변경 수락', 'ask-alternative': '대안 요청', 'request-approval': '결재 요청' };
   const stepName = (s) => { const k = s.tool === 'read_file' && /^\/skills\/([\w-]+)/.exec((s.input || {}).file_path || ''); return k ? `작성 규칙 읽기 — ${SKILL[k[1]] || k[1]}` : TOOL[s.tool] || s.tool; };
   const trace = (r) => `<div class="pw-trace">
       ${r.source ? `<h5>입력</h5><p class="pw-src">${esc(SOURCE[r.source.source] || '')} · ${esc(r.source.from || '보낸 사람 없음')} · ${esc(r.source.subject)}</p><pre>${esc(r.source.body)}</pre>` : ''}
       ${r.evidence.length ? `<h5>근거 인용</h5><ul>${r.evidence.map((x) => `<li>“${esc(x.quote)}” <span>${esc(x.source)}</span></li>`).join('')}</ul>` : ''}
-      <h5>에이전트 단계</h5>${r.steps.length ? `<ol>${r.steps.map((s) => `<li class="${s.ok === false ? 'no' : ''}">${esc(s.by ? '영향 검토 담당 · ' : '')}${esc(stepName(s))}${s.ok === false ? ` — ${s.tool === 'report__submit' ? '서버 검증에서 반려' : '실패'}` : ''}</li>`).join('')}</ol>` : '<p>모델을 부르지 않음</p>'}
-      <h5>서버 검증</h5><ul class="pw-checks">${r.checks.map((c) => `<li class="${c.ok ? '' : 'no'}">${c.ok ? '통과' : '걸림'} · ${esc(c.check)}${c.detail ? ` <span>${esc(c.detail)}</span>` : ''}</li>`).join('')}</ul>
-      ${r.action && r.action.status === 'approved' ? `<h5>승인한 글</h5><div class="pw-mail"><div><b>${esc(r.action.label)}</b> <span>받는 사람 ${esc(r.action.to)}</span></div><div>${esc(r.action.subject)}</div><pre>${esc(r.action.body)}</pre></div>${sendBtns(r)}` : ''}
+      <h5>에이전트 단계</h5>${r.steps.length ? `<ol>${r.steps.map((s) => `<li class="${s.ok === false ? 'no' : ''}">${esc(s.by ? '영향 검토 담당 · ' : '')}${esc(stepName(s))}${s.ok === false ? ` — ${s.tool === 'report__submit' ? '서버 검증에서 반려' : /Wait for the impact check/.test(s.output || '') ? '영향 검토 뒤에 읽도록 반려' : '실패'}` : ''}</li>`).join('')}</ol>` : '<p>모델을 부르지 않음</p>'}
+      <h5>서버 검증</h5><ul class="pw-checks">${r.checks.map((c) => `<li class="${c.ok ? '' : 'no'}">${c.ok ? '통과' : '걸림'} · ${esc(c.check)}${why(c) ? ` <span>${esc(why(c))}</span>` : ''}</li>`).join('')}</ul>
+      ${r.action && r.action.status === 'approved' ? `<h5>승인한 글${r.action.original ? ' (직접 고침)' : ''}</h5><div class="pw-mail"><div><b>${esc(r.action.label)}</b> <span>받는 사람 ${esc(r.action.to)}</span></div><div>${esc(r.action.subject)}</div><pre>${esc(r.action.body)}</pre></div>${sendBtns(r)}` : ''}
+      ${r.basis ? `<h5>판단 당시 기준</h5><p class="pw-src">결재 한도 ${r.basis.approvalLimit ? `${r.basis.approvalLimit.toLocaleString()}원` : '없음'}${r.basis.criteria.length ? ` · ${r.basis.criteria.map(esc).join(' · ')}` : ''}</p>` : ''}
       ${space === 'mine' && r.status !== 'running' ? `<form class="pw-note" data-note="${esc(r.id)}"><input name="text" maxlength="300" required placeholder="다음부터 지킬 판단 기준 (예: 강연은 15시 전에 끝나야 함)" aria-label="다음부터 지킬 판단 기준"><button class="pa-btn">기준 저장</button></form>` : ''}
       ${r.calls ? `<p class="pw-src">${esc(r.model || '')} · 호출 ${r.calls}회 · 입력 ${r.usage.in.toLocaleString()} · 출력 ${r.usage.out.toLocaleString()} 토큰 · 약 $${r.usage.cost.toFixed(3)}</p>` : ''}</div>`;
-  const pendingCard = (r) => `<article class="pw-card" data-run="${esc(r.id)}"><h3>${esc(r.headline)}</h3><p>${esc(r.reason)}</p>${changeTable(r)}
-      <details class="pw-more" data-k="res-${esc(r.id)}"><summary>결과물</summary><div class="md">${md(r.result)}</div></details>
-      <div class="pw-mail"><div><b>${esc(r.action.label)}</b> <span>받는 사람 ${esc(r.action.to)}</span></div><div>${esc(r.action.subject)}</div><pre>${esc(r.action.body)}</pre></div>
-      <div class="pw-btns">${space === 'demo' ? '<span class="pw-src">예제에서는 “다음”이 시나리오의 결정을 적용합니다.</span>' : `<button class="pa-btn" data-decide="reject">거절</button><button class="pa-btn pri" data-decide="approve">승인</button>`}</div></article>`;
+  const pendingCard = (r) => `<article class="pw-card" data-run="${esc(r.id)}"><h3>${esc(r.headline)}</h3>${due(r)}<p>${esc(r.reason)}</p>${warn(r)}${r.changes.length ? changeTable(r) : ''}
+      ${r.evidence.length ? `<div class="pw-quote"><b>원문 근거</b>${r.evidence.slice(0, 3).map((x) => `<q>${esc(x.quote)}</q>`).join('')}</div>` : ''}
+      ${r.result ? `<details class="pw-more" data-k="res-${esc(r.id)}"><summary>결과물</summary><div class="md">${md(r.result)}</div></details>` : ''}
+      <div class="pw-mail"><div><b>${esc(r.action.label)}</b> <span>받는 사람 ${esc(r.action.to)}</span></div><div>${esc(r.action.subject)}</div>${editing === r.id ? `<textarea data-body rows="9" aria-label="보낼 글">${esc(r.action.body)}</textarea>` : `<pre>${esc(r.action.body)}</pre>`}</div>
+      <div class="pw-btns">${space === 'demo' ? '<span class="pw-src">예제에서는 “다음”이 시나리오의 결정을 적용합니다.</span>' : `<button class="pa-btn" data-decide="reject">거절</button>${editing === r.id ? '<button class="pa-btn" data-edit="off">고치기 취소</button>' : '<button class="pa-btn" data-edit="on">글 고치기</button>'}<button class="pa-btn pri" data-decide="approve">${editing === r.id ? '고친 글로 승인' : '승인'}</button>`}</div></article>`;
+  // 결정했지만 대장과 어긋난 채 남은 변경
+  const openRow = (r) => `<article class="pw-card hold" data-run="${esc(r.id)}"><h3>${esc(r.headline)}</h3>${due(r)}<p>${r.action.status === 'rejected' ? '준비한 글은 거절했고 상대에게 답하지 않았습니다.' : `${esc(r.action.label)} 승인 뒤 답을 기다립니다.`}</p>${changeTable(r)}
+      ${space === 'mine' ? '<div class="pw-btns"><button class="pa-btn" data-settle="settled">원래 합의대로 정리함</button><button class="pa-btn" data-settle="applied">바뀐 값으로 대장 수정</button></div>' : ''}</article>`;
 
+  const FIELD = { who: '사용자', goal: '목표', approvalLimit: '결재 한도', approver: '결재자', tone: '말투' };
+  const notifyOn = () => { try { return localStorage.getItem('pw-notify') === '1' && 'Notification' in window && Notification.permission === 'granted'; } catch { return false; } };
+  // 처음 열 때 있던 것은 알리지 않고, 그 뒤 새로 생긴 제안 · 보류만 알린다
+  function tell(list) {
+    if (told && notifyOn()) for (const r of list) if (!told.has(r.id)) { const n = new Notification(r.verdict === 'hold' ? '확인할 변경' : '결정할 변경', { body: r.headline, tag: r.id }); n.onclick = () => { window.focus(); window.paWatchOpen('mine'); }; }
+    told = new Set(list.map((r) => r.id));
+  }
   function demoBar() {
     const d = data.demo; if (!d) return '';
     const next = d.steps[d.position];
@@ -57,15 +75,16 @@
       <button class="pa-btn" data-demo="a" ${data.busy ? 'disabled' : ''}>처음부터</button><button class="pa-btn" data-demo="b" ${data.busy ? 'disabled' : ''}>한도 500만 원으로</button><button class="pa-btn" data-demo="c" ${data.busy ? 'disabled' : ''}>판단 기준 추가</button></div></div>`;
   }
   function render() {
-    const runs = data.runs, wait = runs.filter((r) => r.action && r.action.status === 'pending'), holds = runs.filter((r) => r.verdict === 'hold' && !r.ackAt), p = data.profile;
-    if (space === 'mine') { const n = item.querySelector('.pa-watch-n'); const k = wait.length + holds.length; n.hidden = !k; n.textContent = k; }
+    const runs = data.runs, wait = runs.filter((r) => r.action && r.action.status === 'pending'), holds = runs.filter((r) => r.verdict === 'hold' && !r.ackAt), p = data.profile, left = runs.filter((r) => (data.open || []).includes(r.id));
+    if (space === 'mine') { tell([...wait, ...holds]); const n = item.querySelector('.pa-watch-n'); const k = wait.length + holds.length; n.hidden = !k; n.textContent = k; }
     pane.querySelectorAll('[data-space]').forEach((b) => b.classList.toggle('on', b.dataset.space === space));
     w('sub').textContent = `합의 ${data.agreements.length}건 · 판단 ${runs.length}건 · 침묵 ${runs.filter((r) => r.verdict === 'silent').length}건`;
-    const now = JSON.stringify([space, data]); if (now === sig) return; sig = now;
+    const now = JSON.stringify([space, data, editing]); if (now === sig) return; sig = now;
     const body = w('body'), top = body.scrollTop;
     body.innerHTML = `${demoBar()}
       ${wait.length ? `<section><h2>결정할 제안 ${wait.length}</h2>${wait.map(pendingCard).join('')}</section>` : ''}
       ${holds.length ? `<section><h2>확인 필요 ${holds.length}</h2>${holds.map(holdCard).join('')}</section>` : ''}
+      ${left.length ? `<section><h2>미해결 변경 ${left.length}</h2>${left.map(openRow).join('')}</section>` : ''}
       <section><div class="pw-h"><h2>판단 기록</h2>${space === 'mine' ? '<button class="pa-btn" data-open="event">이벤트 넣기</button>' : ''}</div>
         ${runs.length ? `<div class="pw-runs">${runs.map((r) => `<details data-k="run-${esc(r.id)}"><summary><em class="v-${esc(r.status === 'running' ? 'run' : r.verdict)}">${r.status === 'running' ? '판단 중' : VERDICT[r.verdict] || ''}</em><span><b>${esc(r.headline || (r.source && r.source.subject) || '')}</b><small>${esc(r.reason)}</small></span><time>${esc(r.action ? STATUS[r.action.status] : '')}${r.action ? ' · ' : ''}${when(r.source ? r.source.at : r.at)}</time></summary>${trace(r)}</details>`).join('')}</div>`
     : `<p class="pw-empty">${space === 'mine' ? `아직 받은 이벤트가 없습니다. 합의를 등록한 뒤 <code>${esc(data.inbox)}</code> 폴더에 메일이나 문서(.txt · .md · .json)를 넣거나, “이벤트 넣기”로 붙여 넣으세요.` : '“다음”을 누르면 첫 이벤트가 도착합니다.'}</p>`}</section>
@@ -73,7 +92,7 @@
         ${data.agreements.length ? `<div class="pw-ags">${data.agreements.map((a) => `<div class="pw-ag"><div class="pw-h"><b>${esc(a.title)}</b>${space === 'mine' ? `<button class="pa-link" data-open="agreement" data-id="${esc(a.id)}">수정</button>` : ''}</div><span class="pw-src">${esc([a.partner, a.contact].filter(Boolean).join(' · '))}</span><dl>${Object.entries(a.facts).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(val(k, v))}${(a.history || []).some((h) => h.field === k) ? ' <i>변경됨</i>' : ''}</dd>`).join('')}</dl></div>`).join('')}</div>` : '<p class="pw-empty">등록한 합의가 없습니다.</p>'}</section>
       <section><div class="pw-h"><h2>내 기준</h2>${space === 'mine' ? '<button class="pa-btn" data-open="profile">수정</button>' : ''}</div>
         <dl class="pw-profile"><dt>사용자</dt><dd>${esc(p.who || '미입력')}</dd><dt>목표</dt><dd>${esc(p.goal || '미입력')}</dd><dt>결재 한도</dt><dd>${p.approvalLimit ? `${p.approvalLimit.toLocaleString()}원 · 초과 시 ${esc(p.approver || '결재자 미입력')}` : '없음'}</dd><dt>말투</dt><dd>${esc(p.tone || '미입력')}</dd>${data.notes.length ? `<dt>판단 기준</dt><dd>${data.notes.map((x) => `<div class="pw-noterow">${esc(x.text)}${space === 'mine' ? ` <button class="pa-link" data-rmnote="${esc(x.id)}">삭제</button>` : ''}</div>`).join('')}</dd>` : ''}</dl>
-        ${space === 'mine' ? `<label class="pw-gmail"><input type="checkbox" data-gmail ${data.gmail ? 'checked' : ''}> Gmail 새 메일도 확인 <span class="pw-src">합의 대장에 주소가 있는 상대의 메일만, 5분마다. Gmail 커넥터 로그인 필요</span></label>` : ''}</section>`;
+        ${space === 'mine' ? `<label class="pw-gmail"><input type="checkbox" data-gmail ${data.gmail ? 'checked' : ''}> Gmail 새 메일도 확인 <span class="pw-src">합의 대장에 주소가 있는 상대와 결재자의 메일만, 5분마다. Gmail 커넥터 로그인 필요</span></label><label class="pw-gmail"><input type="checkbox" data-notify ${notifyOn() ? 'checked' : ''}> 새 제안을 브라우저 알림으로 받기 <span class="pw-src">이 화면이 열려 있는 동안</span></label>${data.log && data.log.length ? `<details class="pw-more" data-k="log"><summary>직접 고친 내역 ${data.log.length}</summary><ul class="pw-checks">${data.log.map((x) => `<li>${esc(x.what)} <span>${when(x.at)} · ${esc(x.detail.title || x.detail.text || `${FIELD[x.detail.field] || x.detail.field}: ${x.detail.from || '없음'} → ${x.detail.to || '없음'}`)}</span></li>`).join('')}</ul></details>` : ''}` : ''}</section>`;
     body.querySelectorAll('details[data-k]').forEach((d) => { if (opened.has(d.dataset.k)) d.open = true; });
     body.scrollTop = top;
   }
@@ -112,15 +131,18 @@
       if (b.dataset.open) return open(b.dataset.open, b.dataset.id);
       if (b.dataset.demo) { b.disabled = true; data = await call('POST', b.dataset.demo === 'next' ? '/demo/next' : '/demo/reset', { variant: b.dataset.demo }); return render(); }
       if (b.dataset.copy) { const r = data.runs.find((x) => x.id === b.dataset.copy); await navigator.clipboard.writeText(`${r.action.subject}\n\n${r.action.body}`); return say('복사했습니다.'); }
+      if (b.dataset.edit) { editing = b.dataset.edit === 'on' ? b.closest('[data-run]').dataset.run : ''; return render(); }
+      if ('retry' in b.dataset) { b.disabled = true; data = await call('POST', `/runs/${b.closest('[data-run]').dataset.run}/retry`, {}); return render(); }
+      if (b.dataset.settle) { data = await call('POST', `/runs/${b.closest('[data-run]').dataset.run}/settle`, { outcome: b.dataset.settle }); render(); return say(b.dataset.settle === 'applied' ? '합의 대장을 고쳤습니다.' : '정리했습니다.'); }
       if ('ack' in b.dataset) { data = await call('POST', `/runs/${b.closest('[data-run]').dataset.run}/ack`, {}); return render(); }
       if (b.dataset.rmnote) { data = await call('DELETE', `/notes/${b.dataset.rmnote}`, {}); return render(); }
-      if (b.dataset.decide) { b.disabled = true; data = await call('POST', `/runs/${b.closest('[data-run]').dataset.run}/${b.dataset.decide}`, {}); if (b.dataset.decide === 'approve') opened.add(`run-${b.closest('[data-run]').dataset.run}`); render(); say(b.dataset.decide === 'approve' ? '승인했습니다. 판단 기록에서 메일 앱으로 열 수 있습니다.' : '거절했습니다. 같은 변경은 다시 알리지 않습니다.'); }
+      if (b.dataset.decide) { b.disabled = true; const ta = b.closest('[data-run]').querySelector('[data-body]'); data = await call('POST', `/runs/${b.closest('[data-run]').dataset.run}/${b.dataset.decide}`, ta ? { body: ta.value } : {}); editing = ''; if (b.dataset.decide === 'approve') opened.add(`run-${b.closest('[data-run]').dataset.run}`); render(); say(b.dataset.decide === 'approve' ? '승인했습니다. 판단 기록에서 메일 앱으로 열 수 있습니다.' : '거절했습니다. 상대에게 답할 때까지 “미해결 변경”에 남습니다.'); }
     } catch (x) { say(x.message); load(); }
   });
   pane.addEventListener('submit', async (e) => {
     const f = e.target.closest('[data-note]'); if (!f) return; e.preventDefault();
     try { data = await call('POST', '/notes', { text: f.elements.text.value, run: f.dataset.note }); render(); say('저장했습니다. 다음 판단부터 반영합니다.'); } catch (x) { say(x.message); }
   });
-  pane.addEventListener('change', async (e) => { if (!e.target.matches('[data-gmail]')) return; try { data = await call('POST', '/gmail', { on: e.target.checked }); render(); } catch (x) { say(x.message); } });
+  pane.addEventListener('change', async (e) => { if (e.target.matches('[data-notify]')) { let ok = e.target.checked; if (ok && 'Notification' in window) ok = (await Notification.requestPermission()) === 'granted'; try { localStorage.setItem('pw-notify', ok ? '1' : '0'); } catch {} if (e.target.checked && !ok) say('브라우저 설정에서 알림을 허용해 주세요.'); e.target.checked = ok; return; } if (!e.target.matches('[data-gmail]')) return; try { data = await call('POST', '/gmail', { on: e.target.checked }); render(); } catch (x) { say(x.message); } });
   load();
 })();

@@ -472,7 +472,7 @@ a.pa-btn { text-decoration: none; color: inherit; display: inline-flex; align-it
 .pw-ags { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; } .pw-ag { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; font-size: 13.5px; }
 .pw-ag dl, .pw-profile { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 8px 0 0; font-size: 13.5px; } .pw-ag dt, .pw-profile dt { color: var(--text-weak); } .pw-ag dd, .pw-profile dd { margin: 0; } .pw-ag dd i { font-style: normal; font-size: 11.5px; color: var(--acc); font-weight: 700; }
 .pw-gmail { display: block; margin-top: 12px; font-size: 13.5px; }
-.pw-form { display: grid; gap: 12px; } .pw-form h3 { margin: 0; } .pw-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-sub); } .pw-form input, .pw-form textarea, .pw-form select { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; width: 100%; box-sizing: border-box; }
+.pw-form { display: grid; gap: 12px; padding: 20px 22px; } .pw-form h3 { margin: 0; } .pw-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-sub); } .pw-form input, .pw-form textarea, .pw-form select { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; width: 100%; box-sizing: border-box; }
 @media (max-width: 768px) { .pw-trace { padding-left: 16px; } .pw-runs summary { grid-template-columns: 56px minmax(0, 1fr); } .pw-runs time { grid-column: 2; } }
 
 /* ---- Submissions 탭 ---- */
@@ -484,3 +484,6 @@ a.pa-btn { text-decoration: none; color: inherit; display: inline-flex; align-it
 .pw-card.hold { border-color: var(--line-strong, var(--line)); }
 .pw-note { display: flex; gap: 8px; margin: 12px 0 4px; } .pw-note input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: inherit; }
 .pw-noterow { margin: 2px 0; }
+.pw-due { font-weight: 700; color: var(--acc); font-size: 13.5px; } .pw-warn { color: var(--danger, #c0392b); font-size: 13.5px; }
+.pw-quote { display: grid; gap: 4px; font-size: 13.5px; border-left: 3px solid var(--line); padding-left: 10px; } .pw-quote b { font-size: 12.5px; color: var(--text-weak); } .pw-quote q { quotes: '“' '”'; }
+.pw-mail textarea { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.6; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); resize: vertical; }

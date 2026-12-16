@@ -57,7 +57,7 @@ async function compose(ctx, a) {
   if (!subject.trim()) throw refuse('subject is empty');
   return { raw: mime({ to, cc, subject, body: a.body, inReplyTo, references }), ...(threadId ? { threadId } : {}) };
 }
-const preview = (verb) => (a) => `${verb}\n받는 사람: ${[].concat(a.to || []).join(', ')}${a.cc && [].concat(a.cc).length ? `\n참조: ${[].concat(a.cc).join(', ')}` : ''}\n제목: ${a.subject || (a.replyTo ? '(답장 — 원래 제목)' : '')}\n\n${String(a.body || '').slice(0, 400)}`;
+const preview = (verb) => (a) => `${verb}\n받는 사람: ${[].concat(a.to || []).join(', ')}${a.cc && [].concat(a.cc).length ? `\n참조: ${[].concat(a.cc).join(', ')}` : ''}\n제목: ${a.subject || (a.replyTo ? '(답장 — 원래 제목)' : '')}\n\n${String(a.body || '')}`;
 const WRITE_INPUT = { type: 'object', required: ['to', 'body'], properties: {
   to: { type: 'array', items: { type: 'string' }, description: 'Recipient email addresses.' },
   cc: { type: 'array', items: { type: 'string' } },
