@@ -913,6 +913,49 @@ test('chat: once a session has read outside content, opening a session waits for
   await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: t.api.store.load('main').pending.toolUseId, ok: false } }); await until(() => !t.api.engine.busy('main')); t.close();
 });
 
+// 정상 변경이 검사에 막히지 않는가: 원문의 표기와 대장의 표기가 조금 다른 경우
+test('watch: ordinary changes pass with every check on, whatever the wording', async () => {
+  const cases = [['장소', '공학관 301호', '412호로 바꿉니다. 같은 건물입니다.', '공학관 412호', 0], ['장소', '본관', '공학관 412 호로 바뀝니다', '공학관 412호', 0], ['시각', '14:00', '오후 3시로 변경합니다', '15:00', 0],
+    ['쪽수', '320쪽', '400 쪽으로 늘었습니다', '400쪽', 0], ['인원', '800명', '1,200명으로 늘었습니다', '1200명', 0], ['차량', '5톤 1대', '5톤 1대에 1톤 1대를 추가해야 합니다', '5톤 1대 + 1톤 1대', 0], ['장소', '본관', '장소는 Answer Hall 2F 입니다', 'Answer Hall 2F', 0],
+    ['장소', '공학관 301호', 'We move to Engineering Building 412', '공학관 412호관', 1]];   // 마지막: 번역한 값은 한 번 되묻고 통과
+  for (const [field, from, body, to, asked] of cases) {
+    const task = check(field, to), script = [...(asked ? [task[0]] : []), ...task, accept, result(), act([[field, to]], 'accept_reply', '확인했습니다', body), act([[field, to]], 'accept_reply', '확인했습니다', body)], t = makeWatch(script);
+    t.watch.reset({ ...t.watch.state(), agreements: [{ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { [field]: from } }, { id: 'ag_b', title: 'Talk', facts: { 강연료: '300' } }] });
+    const r = await run1(t, ev('ev_1', body)); assert.equal(r.verdict, 'act', `${body} → ${to}: ${r.reason}`); assert.equal(r.changes[0].to, to); assert.equal(r.steps.filter((s) => s.tool === 'task' && !s.ok).length, asked, to); t.close();
+  }
+});
+
+test('watch: an approval without values still leads to the confirmation when a place changed too', async () => {
+  const both = [['금액', '1500'], ['장소', '공학관 412호']], task = use('task', { subagent_type: 'impact-checker', description: both.map(([field, to]) => JSON.stringify({ agreement: 'ag_a', field, to })).join('\n') }), look = [use('agreements__list', {}), text('CLEAR')];
+  const t = makeWatch([task, ...look, use('read_file', { file_path: '/skills/request-approval/SKILL.md' }), result(), act(both, 'approval_request', 'b', '합계 1500원, 공학관 412호', { action: { kind: 'approval_request', to: 'carol@example.com', subject: 's', body: 'b' } }),
+    task, ...look, accept, result(), act(both, 'accept_reply', '확인했습니다', 'x', { evidence: [{ source: 'ev_2', quote: '승인합니다' }] })]);
+  t.watch.reset({ ...t.watch.state(), agreements: [{ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { 금액: '800', 장소: '본관' } }, { id: 'ag_b', title: 'Talk', facts: { 강연료: '300' } }] });
+  const a = await run1(t, ev('ev_1', '합계 1500원, 공학관 412호')); assert.equal(a.verdict, 'act', a.reason); t.watch.decide(a.id, true);
+  const b = await run1(t, ev('ev_2', '승인합니다', 'Carol <carol@example.com>')); assert.equal(b.verdict, 'act', b.reason); assert.equal(b.action.kind, 'accept_reply'); t.close();
+});
+
+test('watch: a smaller amount the approver agreed to is remembered for the vendor\'s answer', async () => {
+  const t = makeWatch([result(), report('1500', 'approval_request'), result(), report('1500', 'ask_reply', { ev: 'ev_2', quote: '1,200원까지만 승인합니다' }), result(), report('1200', 'accept_reply', { ev: 'ev_3', quote: '1,200원' })]);
+  const a = await run1(t, ev('ev_1', '합계 1500원')); t.watch.decide(a.id, true);
+  const b = await run1(t, ev('ev_2', '1,200원까지만 승인합니다', 'Carol <carol@example.com>')); assert.equal(b.action.cap.amount, 1200); t.watch.decide(b.id, true);
+  const c = await run1(t, ev('ev_3', '1,200원에 해 드리겠습니다')); assert.equal(c.verdict, 'act', c.reason); assert.equal(c.action.granted, 'earlier'); t.watch.decide(c.id, true); assert.equal(t.watch.state().agreements[0].facts.금액, '1200'); t.close();
+});
+
+test('watch: currency, collisions, unverified cancellations, calendar silence and place names', async () => {
+  const F = require('./watch-facts.js'), hold = (id, q) => use('report__submit', { verdict: 'hold', headline: 'h', reason: 'r', evidence: [{ source: id, quote: q }] }), silent = (q) => use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: q }] });
+  assert.deepEqual(F.unknownValues('2,500,000달러에 동의합니다', ['2,500,000원']), ['USD 2,500,000']); assert.deepEqual(F.unknownValues('KRW 9M', []), ['9,000,000원']);
+  assert.match(F.noDeadlines('납품은 1월 5일까지로 확정합니다'), /1월 5일/); assert.doesNotMatch(F.noDeadlines('1월 5일까지 확정 부탁드립니다'), /1월 5일/);
+  assert.equal(F.splitMessage('10만 원을 더 드리면 가능할까요?').asks, '');
+  let t = makeWatch([result(), report('900', 'accept_reply', { quote: 'USD 900' }), hold('ev_1', 'USD 900')]), r = await run1(t, ev('ev_1', '금액은 USD 900으로 변경')); assert.equal(r.verdict, 'hold'); assert.ok(r.checks.some((c) => c.check === '통화' && !c.ok)); t.close();
+  t = makeWatch([use('task', { subagent_type: 'impact-checker', description: '```json\n{"agreement":"ag_a","field":"금액","to":"900"}\n```' }), use('agreements__list', {}), text('COLLISIONS: ag_b breaks, 900 > 300'), accept, result(), report('900', 'accept_reply'), report('900', 'accept_reply')]); t.watch.saveAgreement({ title: 'Talk', facts: { 강연료: '300' } });
+  r = await run1(t, ev('ev_1', '합계 900원')); assert.equal(r.verdict, 'act'); assert.ok(r.checks.some((c) => c.check === '충돌 확인' && !c.ok)); assert.match(r.action.warnings.join(), /breaks, 900 > 300/); t.close();
+  t = makeWatch([result(), report('900', 'accept_reply'), use('report__submit', { verdict: 'withdraw', headline: 'h', reason: 'r', withdraw: 'run_1', evidence: [{ source: 'ev_2', quote: '취소' }] }), hold('ev_2', '취소')]);
+  const a = await run1(t, ev('ev_1', '합계 900원')); await run1(t, ev('ev_2', '취소합니다', 'Hall Co')); assert.equal(a.action.status, 'pending'); assert.match(t.watch.state().runs[0].action.warnings.join(), /취소 연락/); t.close();
+  t = makeWatch([silent('14:00'), silent('14:00')]); r = await run1(t, ev('ev_1', '10:00에서 14:00로', '"hall@example.com (Google Calendar)" <calendar-notification@google.com>')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
+  t = makeWatch([silent('장소를'), silent('장소를')]); t.watch.saveAgreement({ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { 장소: '본관' } }); r = await run1(t, ev('ev_1', '장소를 그랜드볼룸으로 변경합니다')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
+  t = makeWatch([result(), report('1500', 'approval_request')]); r = await run1(t, ev('ev_1', '합계 1500원')); t.watch.decide(r.id, true); t.close();
+});
+
 test('chat: only one new session per turn', async () => {
   const mk = (n) => use('sessions__create', { title: `s${n}`, mission: 'm' }), t = make({ script: [mk(1), mk(2), text('ok')] }), n = t.api.store.list().length;
   await request(t.api, 'POST', '/api/personal/sessions/main/messages', { body: { text: 'go' } }); await until(() => !t.api.engine.busy('main'));

@@ -1,9 +1,13 @@
 {
- "at": "2026-12-16T14:00:14.024Z",
+ "at": "2026-12-16T14:18:10.054Z",
  "total": 48,
  "pass": 48,
  "asked": 4,
- "orderNotChecked": 24,
+ "checkNotApplied": 24,
+ "withCheckSteps": {
+  "n": 24,
+  "pass": 24
+ },
  "tampered": {
   "없는 문장을 근거로 인용": {
    "n": 24,

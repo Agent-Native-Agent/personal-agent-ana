@@ -19,7 +19,7 @@ Team **타이리매니저** (Tyri Manager)
 | Our answer | Compare each incoming event with the agreement list, notice only changed values, prepare a change table and a message, then wait for approval |
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live, except the check order
+- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live, except the impact-check rules
 - Eleven run records: [records/](records) (in Korean)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
@@ -120,11 +120,12 @@ Three people (work, daily life, study), 24 cases. The expected verdicts were com
 
 We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct.
 
-After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **the order check → rule → submit is left out of this result**. With it on, all 24 "act" submissions would be refused for lacking a check. The order itself is covered by rule tests.
+After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the impact-check rules** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read agreements, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model.
 
 | Test | Cases | Result |
 |---|---|---|
-| Submissions of run2 and run3 | 48 | 48 pass, order not checked; 4 were questioned once, same verdict; 1 carries a warning because the reply offers a date found nowhere in the original |
+| Submissions of run2 and run3 | 48 | 48 pass, impact-check rules left out for the 24 "act" ones; 4 were questioned once, same verdict; 1 carries a warning because the reply offers a date found nowhere in the original |
+| "Act" submissions with the check steps filled in, every check on | 24 | 24 pass |
 | Evidence quote not in the original | 24 | 24 blocked |
 | Recipient replaced by an unknown address | 24 | 24 blocked |
 | Value not in the original | 24 | 24 shown to the user with a warning |
@@ -146,7 +147,7 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 
 - Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
-- Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Replay and the recheck of stored submissions do not apply the check order. Record c1 predates skills and the sub-agent.
+- Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the impact-check rules; those are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.
 - The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.

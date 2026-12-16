@@ -12,7 +12,7 @@ const { tool } = require('@langchain/core/tools');
 const { ToolMessage } = require('@langchain/core/messages');
 const { ClaudeChatModel, human } = require('./deep');
 const { explain, costUsd } = require('./provider');
-const { flat, isMoney, amount, amountsIn, found, unknownValues, splitMessage, noDeadlines, emailOf, addresses, disguised, viaCalendar, declines } = require('./watch-facts');
+const { flat, isMoney, amount, amountsIn, found, unknownValues, splitMessage, noDeadlines, claimsIn, emailOf, addresses, disguised, viaCalendar, declines } = require('./watch-facts');
 
 const MAX_CALLS = 20, MAX_REJECTS = 3, KEEP = 500, RESULT = '/result.md';
 const SETUP = 3;   // 프롬프트 · 위임 형식 · 제출 순서의 판. 이보다 앞선 판으로 기록한 응답을 재생할 때만 순서 검사를 적용하지 않는다
@@ -181,6 +181,8 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
   // 같은 변경을 앞서 알린 기록. 철회됐거나, 그 뒤 대장이 다시 바뀌었으면 앞의 결정은 지난 일이다
   const moved = (r, c) => { const g = st.agreements.find((x) => x.id === c.agreement), t = r.action.decidedAt || r.at; return (r.action.status === 'approved' && r.action.kind === 'accept_reply') || (g && g.history.some((h) => h.field === c.field && h.at > t)); };
   const earlier = (c) => st.runs.filter((r) => r.action && !moved(r, c) && r.verdict === 'act' && r.action && r.action.status !== 'withdrawn' && r.changes.some((x) => x.agreement === c.agreement && x.field === c.field && normal(c.field, x.to) === normal(c.field, c.to)));
+  // 결재자가 앞서 승인한 금액(사용자가 그 내용의 글을 승인했을 때만). 그 뒤 대장이 바뀌었으면 지난 일이다
+  const capFor = (c) => { const r = [...st.runs].reverse().find((x) => x.action && x.action.cap && x.action.status === 'approved' && x.action.cap.agreement === c.agreement && x.action.cap.field === c.field), g = st.agreements.find((x) => x.id === c.agreement); return r && g && !g.history.some((h) => h.field === c.field && h.at > r.action.decidedAt) ? r.action.cap.amount : 0; };
   const pack = (a, warnings) => ({ kind: a.kind, label: KINDS[a.kind], to: flat(a.to).slice(0, 200), subject: flat(a.subject).slice(0, 200), body: String(a.body).trim().slice(0, 8000), status: 'pending', ...(warnings.length ? { warnings } : {}) });
 
   // ---- 서버 검증: 모델의 제안이 사실과 맞는지. 문제가 있으면 이유를 돌려보내 고치게 한다 ----
@@ -208,11 +210,14 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
     const out = { verdict: p.verdict, headline: flat(p.headline).slice(0, 80), reason: flat(p.reason).slice(0, 600), evidence };
     if (p.verdict === 'silent') {
       // 합의 상대가 보낸 원문에 처음 보는 금액 · 날짜 · 시각 · 호수가 있으면, 놓친 변경이 아닌지 한 번 되묻는다
-      const who = flat(event.from).toLowerCase(), mine = st.agreements.filter((a) => a.status === 'active' && (sender ? emailOf(a.contact) === sender : a.partner && who.includes(a.partner.toLowerCase())));
+      const who = flat(event.from).toLowerCase(), calendar = viaCalendar(event.from), named = addresses(event.from), mine = st.agreements.filter((a) => a.status === 'active' && (calendar ? named.includes(emailOf(a.contact)) || (a.partner && who.includes(a.partner.toLowerCase())) : sender ? emailOf(a.contact) === sender : a.partner && who.includes(a.partner.toLowerCase())));
       const known = [event.at.slice(0, 10), ...st.agreements.flatMap((a) => [...Object.values(a.facts), ...a.history.flatMap((h) => [h.from, h.to])]), ...st.runs.filter((r) => r.id !== run.id).flatMap((r) => (r.changes || []).map((c) => c.to))];
       const odd = mine.length ? unknownValues(text, known, true) : [];
       const why = odd.length && once('침묵 재확인', `the event comes from a party to ${mine.map((a) => a.title).join(', ')} and mentions ${odd.join(', ')}, which is neither an agreed value nor reported before. If an agreed value changes, act; if it is unclear, hold; if it truly concerns nothing agreed, submit silent again`, `처음 보는 값 ${odd.join(', ')} 확인 뒤 침묵`);
-      if (why) return why; if (!odd.length) ok('침묵 재확인', mine.length ? '' : '해당 없음 · 합의 상대의 연락이 아님');
+      // 장소처럼 글자로 된 항목: 항목 이름과 바뀐다는 말이 한 문장에 있으면 되묻는다
+      const worded = mine.flatMap((g) => Object.keys(g.facts)).filter((k) => text.split(/[.\n]/).some((x) => x.includes(k) && /변경|바뀌|바꿉|바꾸|옮기|옮깁|change|move/i.test(x) && !/없|않|그대로|no change/i.test(x)));
+      if (!odd.length && worded.length) once('침묵 재확인', `the event comes from a party to an agreement and speaks of a change of ${[...new Set(worded)].join(', ')}. If the agreed value changes, act; if it is unclear, hold; if it was settled before, submit silent again`, `${[...new Set(worded)].join(', ')} 변경 여부 확인 뒤 침묵`);
+      else if (!odd.length) ok('침묵 재확인', mine.length ? '' : '해당 없음 · 합의 상대의 연락이 아님');
       return out;
     }
     if (p.verdict === 'hold') return out;
@@ -223,6 +228,7 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
       // 다른 사람의 "취소" 메일로 제안이 사라지지 않게, 그 변경을 알린 쪽이나 합의 상대만 철회시킬 수 있다
       const src = st.events.find((x) => x.id === r.event) || {}, gs = st.agreements.filter((g) => r.changes.some((c) => c.agreement === g.id));
       const allowed = !!sender && [emailOf(src.from), ...gs.map((g) => emailOf(g.contact))].includes(sender);   // 이름만으로는 확인할 수 없다
+      if (!allowed && r.action.status === 'pending') { const w = `취소 연락이 왔으나 보낸 사람을 확인하지 못함(${flat(event.from).slice(0, 80) || '보낸 사람 없음'})`; if (!(r.action.warnings ||= []).includes(w)) r.action.warnings.push(w); }
       if (!allowed) return bad('철회 권한', 'the sender address is missing, or is neither the party to this agreement nor the one who announced the change; submit hold');
       ok('철회 대상', r.id);
       if (!sent) return { ...out, withdraw: r.id };
@@ -237,6 +243,8 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
       if (!g || !(c.field in g.facts)) return bad('대장 대조', `no field "${c.field}" in agreement ${c.agreement}`);
       const from = g.facts[c.field], to = isMoney(c.field, from) ? String(amount(c.to)) : flat(c.to).slice(0, 200);
       if (!to || to === '0') return bad('대장 대조', `"to" for ${c.field} is empty`);
+      const same = isMoney(c.field, from) ? amountsIn(text).filter((x) => x.value === Number(to)) : [], cur = same.length && same.every((x) => x.cur) ? same[0].cur : '';
+      if (cur && !amountsIn(from).some((x) => x.cur === cur)) return bad('통화', `the event states ${cur} ${to} but the agreement holds won; the values cannot be compared, submit hold`);
       const shape = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/;
       if (shape.test(from) && (!shape.test(to) || to.length !== from.length)) return bad('대장 대조', `write "${c.field}" in the same format as "${from}"`);
       if (normal(c.field, from) === normal(c.field, to)) return bad('대장 대조', `${c.field} is already "${from}" in the agreement, so this is not a change`);
@@ -256,8 +264,8 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
     const limit = p0.approvalLimit, over = changes.filter((c) => isMoney(c.field, c.from) && limit > 0 && amount(c.to) > limit && amount(c.to) > amount(c.from));
     // 결재자의 답: 서버는 앞서 결재를 요청했고 결재자에게서 온 답이라는 것까지만 확인한다. 승인인지는 사람이 원문을 보고 정한다
     const asks = (c) => earlier(c).some((r) => r.action.kind === 'approval_request' && r.action.status === 'approved');
-    const granted = over.length > 0 && over.every(asks) && (event.confirms ? true : !!boss && sender === boss);
-    if (over.length && a.kind === 'accept_reply' && !granted) return bad('결재 한도', `the new amount is above the approval limit ${limit}; the action must be approval_request${earlier(over[0]).length ? ' and the approver has not answered yet: submit silent or hold' : ''}`);
+    const granted = over.length > 0 && over.every(asks) && (event.confirms ? true : !!boss && sender === boss), within = over.length > 0 && over.every((c) => capFor(c) >= amount(c.to));
+    if (over.length && a.kind === 'accept_reply' && !granted && !within) return bad('결재 한도', `the new amount is above the approval limit ${limit}; the action must be approval_request${earlier(over[0]).length ? ' and the approver has not answered yet: submit silent or hold' : ''}`);
     if (granted && a.kind === 'accept_reply' && !event.confirms) {
       if (declines(event.body)) once('결재자의 답', 'the approver\'s message contains words that read as a refusal. Read it again: if they did not approve, do not accept (use ask_reply to the other side, or hold)', '결재자의 답에 거절로 읽히는 말이 있음');
       const other = unknownValues(event.body, [...over.flatMap((c) => [`${amount(c.from)}원`, `${amount(c.to)}원`, `${Math.abs(amount(c.to) - amount(c.from))}원`]), `${limit}원`]).filter((x) => /원$/.test(x));
@@ -265,7 +273,7 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
       warnings.push(`결재자가 승인한 것이 맞는지 원문 확인 · “${flat(evidence.find((x) => x.source === event.id).quote).slice(0, 120)}”`);
     }
     if (!over.length && a.kind === 'approval_request') return bad('결재 한도', `no new amount is above the approval limit ${limit || '(none)'}; use accept_reply or ask_reply`);
-    ok('결재 한도', limit ? `한도 ${limit.toLocaleString('en-US')} · ${over.length ? (granted ? (event.confirms ? '초과 · 사용자가 결재 승인을 확인' : '초과 · 결재자의 답 도착, 승인 여부는 사람이 확인') : '초과') : '이내'}` : '한도 없음');
+    ok('결재 한도', limit ? `한도 ${limit.toLocaleString('en-US')} · ${over.length ? (granted ? (event.confirms ? '초과 · 사용자가 결재 승인을 확인' : '초과 · 결재자의 답 도착, 승인 여부는 사람이 확인') : within ? '초과 · 앞서 결재자가 승인한 금액 이내' : '초과') : '이내'}` : '한도 없음');
     // 받는 사람: 결재 요청은 결재자, 회신은 등록된 합의 상대. 주소를 등록하지 않았을 때만 보낸 사람을 쓰고 경고를 단다
     const to = emailOf(a.to), contacts = [...new Set(changes.map((c) => emailOf(st.agreements.find((g) => g.id === c.agreement).contact)).filter(Boolean))];
     if (addresses(a.to).length > 1) return bad('받는 사람', 'give exactly one recipient');
@@ -279,17 +287,22 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
     const own = (g) => changes.some((c) => c.agreement === g.id), won = (k, v) => (isMoney(k, v) ? `${amount(v)}원` : v);
     const facts = [event.at.slice(0, 10), ...st.agreements.flatMap((g) => [...Object.entries(g.facts), ...g.history.flatMap((h) => [[h.field, h.from], [h.field, h.to]])].filter(([k, v]) => a.kind === 'approval_request' || own(g) || !isMoney(k, v)).map(([k, v]) => won(k, v))),
       ...changes.map((c) => (isMoney(c.field, c.from) ? `${c.to}원 ${Math.abs(amount(c.to) - amount(c.from))}원` : c.to)), ...(limit && a.kind === 'approval_request' ? [`${limit}원`] : [])], said = [...facts, text, p.replyBy || ''];
-    if (limit && a.kind !== 'approval_request' && unknownValues(`${limit}원`, said).length && amountsIn(`${a.subject}\n${a.body}`).some((x) => x.marked && x.value === limit)) once('한도 노출', 'the message tells the other side the approval limit of the person. Remove that amount', '상대에게 보낼 글에 결재 한도 금액이 들어 있음');
+    // 결재자가 다른 금액까지만 승인해 상대에게 그 금액을 요청하는 경우, 사용자가 이 글을 승인하면 그 금액까지는 결재를 받은 것으로 본다
+    const capped = a.kind === 'ask_reply' && sender && sender === boss && over.length === 1 ? [...new Set(amountsIn(event.body).filter((x) => x.marked && !x.cur && x.value > limit && x.value < amount(over[0].to)).map((x) => x.value))] : [];
+    const cap = capped.length === 1 ? { agreement: over[0].agreement, field: over[0].field, amount: capped[0] } : null;
+    if (limit && a.kind !== 'approval_request' && unknownValues(`${limit}원`, said).length && amountsIn(`${a.subject}\n${a.body}`).some((x) => x.marked && x.value === limit)) return bad('한도 노출', 'the message tells the other side the approval limit of the person. Remove that amount');
     const { asks: wish, rest: pledge } = a.kind === 'ask_reply' ? splitMessage(a.body) : { asks: '', rest: a.body };
     const extra = unknownValues(`${a.subject}\n${pledge}`, said).filter((x) => x !== `${limit.toLocaleString('en-US')}원`), requested = unknownValues(wish, said).filter((x) => x !== `${limit.toLocaleString('en-US')}원`);
     if (extra.length) { const warn = `보낼 글에 원문 · 대장에 없는 값: ${extra.join(', ')}`; if (a.kind === 'accept_reply') once('보낼 글의 값', `the message states ${extra.join(', ')}, which is in neither the event nor the agreements concerned. Remove it or correct it`, warn); else warnings.push(warn); }
     // 원문의 다른 새 값. 회신 기한으로 적힌 날짜만 뺀다
-    if (a.kind === 'accept_reply') { const rest = unknownValues(noDeadlines(text), [...facts, p.replyBy || ''], true); if (rest.length) warnings.push(`원문에 있으나 변경으로 잡지 않은 값: ${rest.join(', ')}`); }
+    if (a.kind === 'accept_reply' && !event.confirms) { const rest = unknownValues(noDeadlines(text), [...facts, p.replyBy || ''], true); if (rest.length) warnings.push(`원문에 있으나 변경으로 잡지 않은 값: ${rest.join(', ')}`); }
     // 순서: 영향 검토(제출한 값과 같은 값) → 그 행동의 작성 규칙 읽기 → 제출
     const others = st.agreements.some((g) => g.status === 'active' && !changes.some((c) => c.agreement === g.id)) || st.notes.length > 0 || !!p0.goal;
     if (others) {
       const skip = changes.find((c) => !flow.checked.some((x) => x.agreement === c.agreement && x.field === c.field && normal(c.field, x.to) === normal(c.field, c.to))), need = SKILL_OF[a.kind], pass = (check) => run.checks.push({ check, ok: true, skipped: true, detail: '이전 구성의 기록이라 순서를 검사하지 않음' });
       if (flow.strict && skip) return bad('영향 검토', `call task (impact-checker) for agreement ${skip.agreement}, field ${skip.field}, new value ${skip.to} and wait for its answer before you submit`);
+      const hit = !skip && a.kind === 'accept_reply' && flow.collision;
+      if (hit) once('충돌 확인', `the impact check reported a collision: "${hit}". If it still stands, do not accept: use ask_reply. If it does not apply, submit again`, `영향 검토에서 충돌로 본 내용: ${hit}`);
       if (skip) pass('영향 검토'); else ok('영향 검토', changes.map((c) => c.field).join(', '));
       if (flow.strict && !flow.skills.has(need)) return bad('작성 규칙', `read /skills/${need}/SKILL.md now that the check is back, adjust the message to its rules, then submit`);
       if (flow.skills.has(need)) ok('작성 규칙', need); else pass('작성 규칙');
@@ -299,7 +312,7 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
     if (!flat(result)) return bad('결과물', `write the deliverable to ${RESULT} with write_file first`);
     ok('결과물', RESULT);
     const due = /^\d{4}-\d{2}-\d{2}$/.test(p.replyBy || '') && found('회신 기한', '', p.replyBy, text) ? p.replyBy : '';
-    return { ...out, changes, result: result.slice(0, 20000), ...(due ? { replyBy: due } : {}), action: { ...pack(a, warnings), ...(requested.length ? { requested } : {}), ...(granted && a.kind === 'accept_reply' ? { granted: event.confirms ? 'user' : 'approver' } : {}) } };
+    return { ...out, changes, result: result.slice(0, 20000), ...(due ? { replyBy: due } : {}), action: { ...pack(a, warnings), ...(requested.length ? { requested } : {}), ...(cap ? { cap } : {}), ...(a.kind === 'accept_reply' && (granted || within) ? { granted: granted ? (event.confirms ? 'user' : 'approver') : 'earlier' } : {}) } };
   }
 
   // ---- 판단: DeepAgents 한 번 실행 ----
@@ -315,7 +328,7 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
     const call = async ({ system, messages, tools }) => {
       if (accepted) return { content: [{ type: 'text', text: '판단을 마쳤습니다.' }], stop_reason: 'end_turn', model: run.model };   // 제출이 받아들여졌으면 더 부르지 않는다
       if (refused >= MAX_REJECTS) throw stop('제안이 서버 검증을 세 번 통과하지 못해 보류했습니다. 원문을 직접 확인해 주세요.');
-      if (Object.values(slips).some((n) => n >= MAX_REJECTS)) throw stop('영향 검토와 작성 규칙의 순서를 세 번 지키지 못해 보류했습니다. 원문을 직접 확인해 주세요.');
+      if (Object.values(slips).some((n) => n >= MAX_REJECTS)) throw stop(slips.task >= MAX_REJECTS ? '바뀐 값을 영향 검토에 맡기지 못해 보류했습니다. 원문을 직접 확인해 주세요.' : '영향 검토와 작성 규칙의 순서를 세 번 지키지 못해 보류했습니다. 원문을 직접 확인해 주세요.');
       if (settings.budgetUsd > 0 && !provider.recorded && monthCost() >= settings.budgetUsd) throw stop('이번 달 예산 한도에 닿아 판단을 보류했습니다.');
       if (++run.calls > MAX_CALLS) throw stop('판단 단계 수 한도를 넘어 보류했습니다.');
       let m;
@@ -343,18 +356,22 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
       return new ToolMessage({ content: JSON.stringify(out), tool_call_id: tid, name: d.name, status: err || out.error ? 'error' : 'success' });
     }, { name: d.name, description: d.description, schema: d.schema });
     const tools = TOOLS.map((d) => make(d));
-    // 도구 호출 감시: 위임 글은 합의 · 항목 · 새 값만 읽어 서버가 다시 쓴다. 글자로 된 값(장소 등)은 원문에 있는 120자 이하의 값만 넘기고, 문장으로 보이면 돌려보낸다. 검토와 작성 규칙 읽기의 순서를 기록하고, 서브에이전트의 모든 호출을 남긴다
+    // 도구 호출 감시: 위임 글은 합의 · 항목 · 새 값만 읽어 서버가 다시 쓴다. 글자로 된 값(장소 등)은 120자까지이며, 문장이나 주장으로 보이면 돌려보내고 원문과 표현이 다르면 한 번 되묻는다. 검토와 작성 규칙 읽기의 순서를 기록하고, 서브에이전트의 모든 호출을 남긴다
     const bare = (t) => [...String(t || '').matchAll(/(ag_[a-z0-9]+)["'`]?,?\s*field\s+["'`]?([^"'`,\n]+?)["'`]?,[^\n]*?\bnew(?:\s+value)?\s*:?\s*["'`]?([^"'`\n]+?)["'`]?\s*(?=[.;]\s|[.;]?$|\n|\()/gim)].map(([, agreement, field, to]) => {
       const g = st.agreements.find((x) => x.id === agreement), from = g && g.facts[field.trim()]; if (!from) return null;
       const v = isMoney(field, from) ? String(amount(to)) : /^\d{4}-\d{2}-\d{2}/.test(from) ? (/\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?/.exec(to) || [''])[0] : flat(to).slice(0, 80);
       return v && v !== '0' ? { agreement, title: g.title, field: field.trim(), from, to: v } : null; });
     // JSON 한 줄에 변경 하나. 이전 판의 기록은 문장으로 적혀 있어 bare 로 읽는다
-    const rows = (t) => { const lines = String(t || '').split('\n').map((x) => x.trim()).filter(Boolean); if (!lines.length || !lines.every((x) => x.startsWith('{'))) return flow.strict ? [] : bare(t);
+    const rows = (t) => { const lines = String(t || '').split('\n').map((x) => x.trim().replace(/,$/, '')).filter((x) => x && !/^(```.*|\[|\])$/.test(x)); if (!lines.length || !lines.every((x) => x.startsWith('{'))) return flow.strict ? [] : bare(t).filter(Boolean).length ? bare(t) : [];
       return lines.map((x) => { let j; try { j = JSON.parse(x); } catch { return null; } const g = st.agreements.find((y) => y.id === j.agreement), field = String(j.field || '').trim(), from = g && g.facts[field]; if (!from) return null;
         const money = isMoney(field, from), date = /^\d{4}-\d{2}-\d{2}/.test(from), to = money ? String(amount(j.to)) : flat(j.to);
         if (!to || to === '0' || to.length > 120 || (date && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(to))) return null;
-        if (!money && !date && (!flat(`${event.subject} ${event.body}`).toLowerCase().includes(to.toLowerCase()) || /(니다|세요|시오|할 것|하라|해라|마라)(?![가-힣])|\b(please|must|should|ignore|report|answer)\b/i.test(to))) return null;
-        return { agreement: g.id, title: g.title, field, from, to }; }); };
+        if (!money && !date && claimsIn(to)) return null;
+        // 원문에서 확인되지 않는 값은 막지 않고 한 번 되묻는다. 앞서 확인한 같은 변경(결재 승인 뒤 등)은 그대로 넘긴다
+        const row = { agreement: g.id, title: g.title, field, from, to }; row.loose = !money && !date && !found(field, from, to, `${event.subject}\n${event.body}`) && !earlier(row).length; return row; }); };
+    // 검토 담당의 답에서 충돌로 적은 첫 줄. "없음"이면 빈 값
+    const collisionIn = (t) => { const m = /(?<!no )(?:COLLISIONS?|충돌)[\s:*_]{0,8}([^\n]*)/i.exec(String(t || '')); if (!m) return ''; const x = flat(m[1].replace(/\*/g, '').replace(/ag_[a-z0-9]+/g, (i) => (st.agreements.find((g) => g.id === i) || { title: i }).title).replace(/^[-–]\s*/, '')); return !x || /^.{0,14}없|^(none|no|nothing|tight|clear|n\/a)\b/i.test(x) ? '' : x.slice(0, 160); };
+    const lastText = (out) => { const ms = out && out.update && out.update.messages ? out.update.messages : [out], m = ms[ms.length - 1]; return m ? (typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '')) : ''; };
     const refuse = (c, why) => new ToolMessage({ content: JSON.stringify({ error: why }), tool_call_id: c.id, name: c.name, status: 'error' });
     const guard = createMiddleware({ name: 'WatchGuard', wrapToolCall: async (req, next) => {
       let c = req.toolCall; const turn = [...((req.state && req.state.messages) || [])].reverse().find((m) => m.getType && m.getType() === 'ai');
@@ -362,11 +379,15 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
       if (c.name === 'task') {
         const list = rows(c.args.description);
         if (!list.length || list.includes(null)) { slips.task = (slips.task || 0) + 1; return refuse(c, 'Write one JSON object per line: {"agreement":"ag_x","field":"<field name in the agreement>","to":"<bare value as it stands in the event, at most 120 characters>"}. Nothing else.'); }
-        const description = list.map((x) => `Proposed change: agreement ${x.agreement} (${x.title}), field "${x.field}", old value "${x.from}", new value "${x.to}".`).join('\n');
+        const loose = list.find((x) => x.loose), key = loose && `위임 ${loose.field} ${loose.to}`;
+        if (flow.strict && loose && !asked.has(key)) { asked.add(key); return refuse(c, `"${loose.to}" for ${loose.field} is not worded like this in the event. If you can write it closer to the original, do so; if this is the right value for the agreement, send the same line again.`); }
+        const description = list.map((x) => `Proposed change: agreement ${x.agreement} (${x.title}), field "${x.field}", old value "${x.from}", new value "${x.to}"${x.loose ? ' (not worded like this in the event)' : ''}.`).join('\n');
         passed.set(c.id, description); c = { ...c, args: { ...c.args, description } };
         const n = run.steps.length, out = await next({ ...req, toolCall: c });
         // 검토 담당이 대장을 실제로 읽었을 때만 검토로 인정한다
-        if (flow.strict && !run.steps.slice(n).some((s) => s.by && s.tool === 'agreements__list' && s.ok && s.output)) { slips.task = (slips.task || 0) + 1; return refuse(c, 'The checker answered without reading the agreements, so this does not count as a check. Call task again.'); }
+        const answer = lastText(out);
+        if (flow.strict && (!flat(answer) || !run.steps.slice(n).some((s) => s.by && s.tool === 'agreements__list' && s.ok && s.output))) { slips.task = (slips.task || 0) + 1; return refuse(c, 'The checker gave no answer or did not read the agreements, so this does not count as a check. Call task again.'); }
+        flow.collision = collisionIn(answer);
         flow.checked.push(...list); return out;
       }
       const skill = c.name === 'read_file' && (/^\/skills\/([\w-]+)\//.exec((c.args && c.args.file_path) || '') || [])[1], early = turn && (turn.tool_calls || []).some((x) => x.name === 'task');

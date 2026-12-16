@@ -16,7 +16,7 @@ const ROOT = __dirname;
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'ana-test-'));
 // 세션명·포트를 PID로 유니크화 — 여러 검증 에이전트가 동시에 test.cjs를 돌려도 충돌하지 않도록.
 const TEST_SESSION = `ana-selftest-${process.pid}`;
-const TEST_PORT = 8811 + (process.pid % 900);
+const TEST_PORT = 28811 + (process.pid % 900);   // 실제 ANA 서비스가 쓰는 88xx~97xx 와 겹치지 않게
 
 process.env.ANA_TEST = '1';
 // 모든 런타임 상태를 스크래치로 격리 — users/audit/uploads가 ROOT/.ana로 새지 않도록 ANA_DATA_DIR도 건다.
@@ -844,6 +844,8 @@ async function integration() {
   };
 
   try {
+    // 처음 실행하거나 부하가 크면 서버가 늦게 뜬다 — 정해진 시간이 아니라 응답할 때까지 기다린다
+    for (const t0 = Date.now(); Date.now() - t0 < 30000;) { if (await fetch(`${api}/api/health`).then((r) => r.ok, () => false)) break; await sleep(200); }
     await sleep(1200);
 
     await ta('I1 health: 서버·세션 생존', async () => {

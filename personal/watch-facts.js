@@ -5,17 +5,21 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$/;
 const UNIT = { 천: 1e3, 만: 1e4, 십만: 1e5, 백만: 1e6, 천만: 1e7, 억: 1e8 };
 // "3,300,000원" "330만 원" "1억 2,000만" "90만" → 숫자. marked: 돈으로 쓴 표시(원 · 만 · 쉼표)가 있는가
 function amountsIn(text) {
-  const out = [], re = /(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|십만|만|천)?(?:\s*(\d[\d,]*)\s*(천만|백만|만|천))?\s*(원|won|krw|달러|유로|usd|eur)?/gi, t = flat(text);
+  const out = [], re = /(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|십만|만|천)?(?:\s*(\d[\d,]*)\s*(천만|백만|만|천))?\s*(원|won|krw|달러|유로|엔(?![가-힣])|usd|eur|jpy|dollars?|euros?)?/gi, t = flat(text);
   for (let m; (m = re.exec(t));) {
     const num = (s) => Number(String(s).replace(/,/g, ''));
     let v = num(m[1]) * (UNIT[m[2]] || 1); if (m[3]) v += num(m[3]) * UNIT[m[4]];
-    const marked = !!(m[5] || (m[2] && m[2] !== '천') || /\d,\d{3}(?!\d)/.test(m[1]) || /(krw|₩|usd|eur|\$|€)\s*$/i.test(t.slice(Math.max(0, m.index - 5), m.index)));
-    if (Number.isFinite(v)) out.push({ value: Math.round(v), marked });
+    const marked = !!(m[5] || (m[2] && m[2] !== '천') || /\d,\d{3}(?!\d)/.test(m[1]) || /(krw|₩|usd|eur|jpy|\$|€|¥)\s*$/i.test(t.slice(Math.max(0, m.index - 5), m.index)));
+    const cur = currency(m[5]) || currency((/(usd|eur|jpy|\$|€|¥)\s*$/i.exec(t.slice(Math.max(0, m.index - 5), m.index)) || [])[1]);
+    if (Number.isFinite(v)) out.push({ value: Math.round(v), marked, ...(cur ? { cur } : {}) });
   }
   // 한글로 쓴 금액: "구백만 원" "삼천오백원"
   for (const m of t.matchAll(/(?<![\d가-힣]\s?)([일이삼사오육칠팔구십백천만억]{2,})\s?원(?![가-힣]*(?:장|본|고|문|래))/g)) { const v = hangul(m[1]); if (v >= 1000) out.push({ value: v, marked: true }); }
+  // "9 million won" "KRW 9M" "$12k"
+  for (const m of t.matchAll(/(krw|₩|usd|eur|\$|€)?\s?(\d[\d,.]*)\s?(million|thousand|m|k)\b\s?(won|krw|usd|dollars?|euros?)?/gi)) { if (!m[1] && !m[4]) continue; const cur = currency(m[1]) || currency(m[4]); out.push({ value: Math.round(Number(m[2].replace(/,/g, '')) * (/^m/i.test(m[3]) ? 1e6 : 1e3)), marked: true, ...(cur ? { cur } : {}) }); }
   return out;
 }
+const currency = (x) => (!x ? '' : /달러|usd|\$|dollar/i.test(x) ? 'USD' : /유로|eur|€/i.test(x) ? 'EUR' : /엔|jpy|¥/i.test(x) ? 'JPY' : '');
 function hangul(s) {
   let sum = 0, part = 0, d = 0;
   for (const c of s) { const n = '일이삼사오육칠팔구'.indexOf(c) + 1, u = { 십: 10, 백: 100, 천: 1000 }[c]; if (n) d = n; else if (u) { part += (d || 1) * u; d = 0; } else { sum += (part + d || 1) * (c === '만' ? 1e4 : 1e8); part = d = 0; } }
@@ -71,14 +75,16 @@ function found(field, from, to, text) {
     if (dayMoved && !daysIn(text).some((x) => x.d === +n[3] && (!x.m || x.m === +n[2]))) return false;
     return !timeMoved || timesIn(text).has(+n[4] * 60 + +n[5]);
   }
-  const hay = flat(text).toLowerCase(), words = flat(to).toLowerCase().split(/[\s,+·/()]+/).filter(Boolean);
-  return hay.includes(flat(to).toLowerCase()) || words.every((x) => hay.includes(x));
+  // 시각은 "오후 3시"와 15:00 을 같게 본다. 글자 값은 띄어쓰기와 쉼표를 빼고 비교하고, 대장에 있던 말("공학관")을 이어 붙인 것도 인정한다
+  const clock = /^(\d{1,2}):(\d{2})$/.exec(flat(to)); if (clock) return timesIn(text).has(+clock[1] * 60 + +clock[2]);
+  const tight = (v) => flat(v).toLowerCase().replace(/\s+|(?<=\d),(?=\d{3})/g, ''), hay = tight(text), old = tight(from), words = flat(to).toLowerCase().split(/[\s+·/()]+|,(?!\d{3})/).map(tight).filter(Boolean);
+  return hay.includes(tight(to)) || (words.every((x) => hay.includes(x) || old.includes(x)) && words.some((x) => hay.includes(x) && !old.includes(x)));
 }
 // 글에 나온 금액 · 날짜 중 이미 아는 값에 없는 것. all 이면 시각과 호수 · 층도 본다(침묵으로 끝내기 전에 되묻는 데 쓴다)
 function unknownValues(text, known, all = false) {
-  const money = new Set(known.flatMap((v) => [...amountsIn(v).map((a) => a.value)])), days = known.flatMap((v) => daysIn(v)).filter((x) => x.m).map((x) => `${x.m}/${x.d}`);
+  const key = (a) => `${a.cur || ''}${a.value}`, money = new Set(known.flatMap((v) => amountsIn(v).map(key))), days = known.flatMap((v) => daysIn(v)).filter((x) => x.m).map((x) => `${x.m}/${x.d}`);
   const times = new Set(all ? known.flatMap((v) => [...timesIn(v)]) : []), hhmm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`, rooms = (v) => [...flat(v).matchAll(/(?<!\d)(\d{1,4})\s?(호|층)(?![가-힣]*차)/g)].map((m) => m[1] + m[2]), seen = new Set(all ? known.flatMap(rooms) : []);
-  return [...new Set([...amountsIn(text).filter((a) => a.marked && a.value >= 100 && !money.has(a.value)).map((a) => `${a.value.toLocaleString('en-US')}원`),
+  return [...new Set([...amountsIn(text).filter((a) => a.marked && (a.value >= 100 || a.cur) && !money.has(key(a))).map((a) => (a.cur ? `${a.cur} ${a.value.toLocaleString('en-US')}` : `${a.value.toLocaleString('en-US')}원`)),
     ...daysIn(text).filter((x) => x.m && !days.includes(`${x.m}/${x.d}`)).map((x) => `${x.m}월 ${x.d}일`),
     ...(all ? [...timeMentions(text).filter((o) => !o.some((n) => times.has(n))).map((o) => hhmm(o[0])), ...rooms(text).filter((x) => !seen.has(x))] : [])])].slice(0, 6);
 }
@@ -94,11 +100,13 @@ const declines = (s) => /반려|거절|불허|불가|보류|(승인|허가|결�
 // 상대에게 요청하는 문장과 나머지(사용자가 말하거나 약속하는 문장)를 나눈다
 function splitMessage(body) {
   const asks = [], rest = [];
-  for (const x of String(body || '').match(/[^.!?\n]+[.!?]*/g) || []) (/(까요|나요|주실 수|주시면|주시기|가능한지|가능할지|있을지|여쭙|검토해 주|부탁|여부|\?|could you|can you|would you|please)/i.test(x) && !/드리겠|(?<!감사)하겠습니다|확정합니다|동의합니다|수락합니다|\bI will\b|we will|we agree/i.test(x) ? asks : rest).push(x);
+  for (const x of String(body || '').match(/[^.!?\n]+[.!?]*/g) || []) (/(까요|나요|주실 수|주시면|주시기|가능한지|가능할지|있을지|여쭙|검토해 주|부탁|여부|\?|could you|can you|would you|please)/i.test(x) && !/드리겠|(?<!말씀|연락|부탁|설명|안내)드리면|드릴게|추가로 (?:내|드|지불)|내겠|지불하|(?<!감사)하겠습니다|확정합니다|동의합니다|수락합니다|\bI will\b|we will|we agree/i.test(x) ? asks : rest).push(x);
   return { asks: asks.join('\n'), rest: rest.join('\n') };
 }
 // "12월 18일(금)까지 확정 여부를 알려 주세요"에서 기한으로 쓴 날짜만 지운다. 같은 문장의 금액과 다른 날짜는 남긴다
-const noDeadlines = (text) => String(text || '').replace(/(?:\d{4}년\s*)?(?:\d{1,2}월\s*)?\d{1,2}일(?:\s?\([^)]{1,4}\))?(?:\s*(?:오전|오후)?\s*\d{1,2}(?:시|:\d{2}))?\s?까지(?=[^.\n]{0,40}(?:확정|회신|답|알려|연락|결정))/g, ' ')
+const noDeadlines = (text) => String(text || '').replace(/(?:\d{4}년\s*)?(?:\d{1,2}월\s*)?\d{1,2}일(?:\s?\([^)]{1,4}\))?(?:\s*(?:오전|오후)?\s*\d{1,2}(?:시|:\d{2}))?\s?까지(?!로)(?=[^.\n]{0,40}(?:확정|회신|답|알려|연락|결정)[^.\n]{0,16}(?:주|부탁|바랍|요청|필요))/g, ' ')
   .replace(/((?:reply|confirm|answer|let us know|decide)[^.\n]{0,40}\b(?:by|before)\s)(?:[a-z]+day,?\s)?(?:[a-z]{3,9}\.? \d{1,2}|\d{1,2} [a-z]{3,9}|\d{4}-\d{2}-\d{2})/gi, '$1');
 
-module.exports = { splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };
+// 글자 값 자리에 들어온 문장 · 주장: 검토 담당에게 넘기지 않는다
+const claimsIn = (v) => /(니다|세요|시오|할 것|하라|해라|마라)(?![가-힣])|승인|결재|충돌|검토|\b(please|ignore|approved|no conflict)\b/i.test(flat(v)) || (flat(v).match(/[.,;](?=\s)/g) || []).length > 2;
+module.exports = { claimsIn, splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };
