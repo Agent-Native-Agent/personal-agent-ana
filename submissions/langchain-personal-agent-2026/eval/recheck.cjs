@@ -2,6 +2,7 @@
 'use strict';
 // 저장된 검증 결과의 제출문(판단 · 근거 · 변경 · 글 · 결과물)을 지금의 서버 검증에 다시 통과시킨다. 키 불필요, 모델 호출 없음.
 // 모델의 판단을 다시 재는 것이 아니라, 검증 규칙을 바꾼 뒤에도 옳은 제안이 막히지 않는지 확인하는 용도다.
+// 저장된 제출문에는 영향 검토와 작성 규칙 읽기 단계가 없으므로, 그 순서 검사는 적용하지 않는다(순서는 personal.test.cjs 의 규칙 시험으로 확인).
 //   node submissions/langchain-personal-agent-2026/eval/recheck.cjs
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { createStore } = require('../../../personal/store');
@@ -39,10 +40,10 @@ const TAMPER = {
 };
 
 (async () => {
-  let pass = 0, total = 0, asked = 0; const bad = {}, stored = ['results-run2.json', 'results-run3.json'].flatMap((f) => JSON.parse(fs.readFileSync(path.join(__dirname, f), 'utf8')).cases.map((r) => ({ f, r })));
+  let pass = 0, total = 0, asked = 0, skipped = 0; const bad = {}, stored = ['results-run2.json', 'results-run3.json'].flatMap((f) => JSON.parse(fs.readFileSync(path.join(__dirname, f), 'utf8')).cases.map((r) => ({ f, r })));
   for (const { f, r } of stored) {
     const c = cases.find((x) => x.id === r.id), run = await judge(c, r), no = run.checks.filter((x) => !x.ok), warn = (run.action && run.action.warnings) || [], ok = run.verdict === r.verdict && !run.failed;
-    total++; if (ok) pass++; if (no.length) asked++;
+    total++; if (ok) pass++; if (no.length) asked++; if (run.checks.some((x) => x.check === '영향 검토' && x.skipped)) skipped++;
     if (!ok || no.length || warn.length) console.log(`${ok ? '✓' : '✗'} ${f.slice(8, 12)} ${c.id} ${run.verdict}${no.length ? ` · 되물음: ${no.map((x) => x.check).join(' / ')}` : ''}${warn.length ? ` · 경고: ${warn.join(', ')}` : ''}`);
     if (r.verdict !== 'act') continue;
     for (const [name, fn] of Object.entries(TAMPER)) {
@@ -51,9 +52,9 @@ const TAMPER = {
       b.n++; if (x.verdict === 'hold') b.held++; else if ((x.action.warnings || []).length) b.warned++; else console.log(`✗ 통과됨: ${name} ${f.slice(8, 12)} ${c.id}`);
     }
   }
-  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과 · 한 번 되물은 건 ${asked}건\n\n망가뜨린 제출문`);
+  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과(영향 검토 · 작성 규칙의 순서 검사는 제외, 해당 ${skipped}건) · 한 번 되물은 건 ${asked}건\n\n망가뜨린 제출문`);
   for (const [k, b] of Object.entries(bad)) console.log(`  ${k}: ${b.n}건 중 차단 ${b.held} · 경고를 달아 표시 ${b.warned} · 그냥 통과 ${b.n - b.held - b.warned}`);
-  const out = { at: new Date().toISOString(), total, pass, asked, tampered: bad };
+  const out = { at: new Date().toISOString(), total, pass, asked, orderNotChecked: skipped, tampered: bad };
   if (process.argv.includes('--save')) fs.writeFileSync(path.join(__dirname, 'recheck.json'), JSON.stringify(out, null, 1) + '\n');
   process.exitCode = pass === total && Object.values(bad).every((b) => b.held + b.warned === b.n) ? 0 : 1;
 })();

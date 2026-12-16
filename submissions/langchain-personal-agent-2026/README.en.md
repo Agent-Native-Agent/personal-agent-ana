@@ -19,7 +19,7 @@ Team **타이리매니저** (Tyri Manager)
 | Our answer | Compare each incoming event with the agreement list, notice only changed values, prepare a change table and a message, then wait for approval |
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live
+- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live, except the check order
 - Eleven run records: [records/](records) (in Korean)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
@@ -57,7 +57,7 @@ Team **타이리매니저** (Tyri Manager)
 1. An event arrives: a file in the inbox folder, manual entry, example replay, or Gmail (optional)
 2. If the original is identical to one already received, it stays silent without calling the model
 3. Deep Agents reads the original, the agreement list and past decisions, compares them and writes the result
-4. The server checks the quoted evidence, current values, duplicates, the approval limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. A value not found in the original is questioned once, then shown with a warning
+4. The server checks the quoted evidence, current values, duplicates, the approval limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. Doubts, such as a value not found in the original, are asked together once (not counted as refusals), then shown with a warning
 5. Only a changed value produces an approval card, with a change table and a message
 6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again and stays listed as unresolved
 7. When the approver answers, or the user presses 결재 받음 (approval received), a confirmation to the vendor is drafted. The user reads the approver’s sentence and confirms that it is a yes. If a change is cancelled after a request was sent, a correction is drafted
@@ -72,6 +72,7 @@ cd personal-agent-ana
 npm ci
 
 # No key needed. Only the model responses are recorded; tools, checks and approval run for real
+# The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
 # Server checks only: 48 stored submissions and 168 deliberately broken ones
@@ -119,11 +120,11 @@ Three people (work, daily life, study), 24 cases. The expected verdicts were com
 
 We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct.
 
-After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls).
+After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **the order check → rule → submit is left out of this result**. With it on, all 24 "act" submissions would be refused for lacking a check. The order itself is covered by rule tests.
 
 | Test | Cases | Result |
 |---|---|---|
-| Submissions of run2 and run3 | 48 | 48 pass; 4 were questioned once, same verdict; 3 carry a warning because the reply names a date found nowhere in the original |
+| Submissions of run2 and run3 | 48 | 48 pass, order not checked; 4 were questioned once, same verdict; 1 carries a warning because the reply offers a date found nowhere in the original |
 | Evidence quote not in the original | 24 | 24 blocked |
 | Recipient replaced by an unknown address | 24 | 24 blocked |
 | Value not in the original | 24 | 24 shown to the user with a warning |
@@ -145,9 +146,9 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 
 - Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
-- Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Record c1 predates skills and the sub-agent.
+- Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Replay and the recheck of stored submissions do not apply the check order. Record c1 predates skills and the sub-agent.
 - The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
-- Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold.
+- Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.
 - Only whole amounts in Korean won are compared. The Gmail check has been tested only with a fake connector.
 - The app's interface and the run records are in Korean.

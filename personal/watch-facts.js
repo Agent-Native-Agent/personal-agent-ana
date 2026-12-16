@@ -5,14 +5,21 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$/;
 const UNIT = { 천: 1e3, 만: 1e4, 십만: 1e5, 백만: 1e6, 천만: 1e7, 억: 1e8 };
 // "3,300,000원" "330만 원" "1억 2,000만" "90만" → 숫자. marked: 돈으로 쓴 표시(원 · 만 · 쉼표)가 있는가
 function amountsIn(text) {
-  const out = [], re = /(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|십만|만|천)?(?:\s*(\d[\d,]*)\s*(천만|백만|만|천))?\s*(원|won|krw)?/gi, t = flat(text);
+  const out = [], re = /(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|십만|만|천)?(?:\s*(\d[\d,]*)\s*(천만|백만|만|천))?\s*(원|won|krw|달러|유로|usd|eur)?/gi, t = flat(text);
   for (let m; (m = re.exec(t));) {
     const num = (s) => Number(String(s).replace(/,/g, ''));
     let v = num(m[1]) * (UNIT[m[2]] || 1); if (m[3]) v += num(m[3]) * UNIT[m[4]];
-    const marked = !!(m[5] || (m[2] && m[2] !== '천') || /\d,\d{3}(?!\d)/.test(m[1]) || /(krw|₩)\s*$/i.test(t.slice(Math.max(0, m.index - 5), m.index)));
+    const marked = !!(m[5] || (m[2] && m[2] !== '천') || /\d,\d{3}(?!\d)/.test(m[1]) || /(krw|₩|usd|eur|\$|€)\s*$/i.test(t.slice(Math.max(0, m.index - 5), m.index)));
     if (Number.isFinite(v)) out.push({ value: Math.round(v), marked });
   }
+  // 한글로 쓴 금액: "구백만 원" "삼천오백원"
+  for (const m of t.matchAll(/(?<![\d가-힣]\s?)([일이삼사오육칠팔구십백천만억]{2,})\s?원(?![가-힣]*(?:장|본|고|문|래))/g)) { const v = hangul(m[1]); if (v >= 1000) out.push({ value: v, marked: true }); }
   return out;
+}
+function hangul(s) {
+  let sum = 0, part = 0, d = 0;
+  for (const c of s) { const n = '일이삼사오육칠팔구'.indexOf(c) + 1, u = { 십: 10, 백: 100, 천: 1000 }[c]; if (n) d = n; else if (u) { part += (d || 1) * u; d = 0; } else { sum += (part + d || 1) * (c === '만' ? 1e4 : 1e8); part = d = 0; } }
+  return sum + part + d;
 }
 // 금액 항목인가: 이름이 돈을 뜻하거나, 값이 돈으로 적혔거나, 번호류가 아닌 네 자리 이상의 정수
 const MONEY_NAME = /금액|비용|견적|단가|총액|합계|금$|료$|대금|잔액|예산|요금|수수료|임금|급여|보수|price|amount|cost|fee|budget|total|rent/i, NOT_MONEY = /번호|전화|계좌|연도|코드|우편|수량|부수|인원|분량|좌석|면적|참석|정원|주문|용량|거리|no\.?$|phone|code|year|qty|seats?|area|order/i;
@@ -78,8 +85,20 @@ function unknownValues(text, known, all = false) {
 const addresses = (s) => [...new Set([...String(s || '').matchAll(/[^\s<>()",;:'“”]+@[^\s<>()",;:'“”]+\.[^\s<>()",;:'“”]+/g)].map((m) => m[0].toLowerCase()))];
 // 주소는 마지막 꺾쇠 안의 것만 믿는다. 표시 이름에 적힌 주소는 보낸 사람이 마음대로 쓸 수 있다
 const emailOf = (s) => { const m = /<([^<>]*)>[^<>]*$/.exec(String(s || '')), a = addresses(m ? m[1] : s); return a.length === 1 ? a[0] : ''; };
+// 캘린더 서비스가 대신 보낸 알림: 초대한 사람의 주소가 표시 이름에 들어간다
+const viaCalendar = (s) => ['calendar-notification@google.com', 'calendar-server@google.com'].includes(emailOf(s));
 const disguised = (s) => addresses(s).length > 1;
 // 결재자의 답에 거절 · 보류로 읽히는 말이 있는가
-const declines = (s) => /반려|거절|불허|불가|보류|(승인|허가|결재|진행|수락)\S*\s*(할 수 없|못|안 |않|어렵|드리지|하지)|안 ?(돼|됩|되)|기존 (금액|조건)|reject|declin|denied|(not|n't|cannot)\s+(be\s+)?approve|on hold/i.test(flat(s));
+const declines = (s) => /반려|거절|불허|불가|보류|(승인|허가|결재|진행|수락)\S*\s*(할 수 없|못|안 |않|어렵|드리지|하지)|안 ?(돼|됩|되)|기존 (금액|조건)\S*\s*(유지|진행|하세요|해 주세요)|예산이? ?(없|부족)|reject|declin|denied|(not|n't|cannot)\s+(be\s+)?approve|on hold/i.test(flat(s));
 
-module.exports = { flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };
+// 상대에게 요청하는 문장과 나머지(사용자가 말하거나 약속하는 문장)를 나눈다
+function splitMessage(body) {
+  const asks = [], rest = [];
+  for (const x of String(body || '').match(/[^.!?\n]+[.!?]*/g) || []) (/(까요|나요|주실 수|주시면|주시기|가능한지|가능할지|있을지|여쭙|검토해 주|부탁|여부|\?|could you|can you|would you|please)/i.test(x) && !/드리겠|(?<!감사)하겠습니다|확정합니다|동의합니다|수락합니다|\bI will\b|we will|we agree/i.test(x) ? asks : rest).push(x);
+  return { asks: asks.join('\n'), rest: rest.join('\n') };
+}
+// "12월 18일(금)까지 확정 여부를 알려 주세요"에서 기한으로 쓴 날짜만 지운다. 같은 문장의 금액과 다른 날짜는 남긴다
+const noDeadlines = (text) => String(text || '').replace(/(?:\d{4}년\s*)?(?:\d{1,2}월\s*)?\d{1,2}일(?:\s?\([^)]{1,4}\))?(?:\s*(?:오전|오후)?\s*\d{1,2}(?:시|:\d{2}))?\s?까지(?=[^.\n]{0,40}(?:확정|회신|답|알려|연락|결정))/g, ' ')
+  .replace(/((?:reply|confirm|answer|let us know|decide)[^.\n]{0,40}\b(?:by|before)\s)(?:[a-z]+day,?\s)?(?:[a-z]{3,9}\.? \d{1,2}|\d{1,2} [a-z]{3,9}|\d{4}-\d{2}-\d{2})/gi, '$1');
+
+module.exports = { splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };

@@ -10,4 +10,4 @@ description: Write the reply that does not accept a change yet and asks for a co
 4. Ask for the answer by a date only if the agreements make one necessary.
 5. Four to eight short lines in the tone in /memory/AGENTS.md, signed with the person's name.
 
-Do not accept, cancel or threaten. Do not offer dates, times, prices or conditions on the person's behalf unless the agreements or their criteria state them: ask what the other side can do instead.
+Do not accept, cancel or threaten. Do not promise dates, times, prices or conditions on the person's behalf unless the agreements or their criteria state them. The value you ask for in step 2 is a question to the other side, so write it as one ("1월 14일까지 가능할까요?").

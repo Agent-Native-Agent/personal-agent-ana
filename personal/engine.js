@@ -118,14 +118,14 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
           if (m && !(await approval(s, run, block, '기억', `이 기억을 지울까요?\n\n${m.text}`))) return result('The person chose to keep it. Nothing was deleted.', true);
         }
         // 새 세션은 승인 없이 열 수 있지만 한 턴에 하나뿐이고, 에이전트가 만든 세션이 다시 세션을 시작시키지 못한다.
-        // 바깥 글(메일 · 파일 · 웹)을 읽은 턴이면 그 글이 새 세션의 지시가 될 수 있으므로 사람에게 묻는다.
+        // 이 세션이 바깥 글(메일 · 파일 · 웹 · 첨부)을 읽은 적이 있으면 그 글이 새 세션의 지시가 될 수 있으므로 사람에게 묻는다.
         if (block.name === 'sessions__create') {
           if (run.created) return result('Only one new session can be opened per turn. Ask the person before opening more.', true);
           if (s.createdBy === 'agent' && String(input0(block).kickoff || '').trim()) return result('A session opened by the agent cannot start work in another session. Create it without kickoff, or ask the person.', true);
-          if (run.outside) { const i = input0(block); if (!(await approval(s, run, block, '새 세션', `새 세션을 열까요?\n\n${i.title}\n${i.mission}${i.kickoff ? `\n\n첫 작업: ${i.kickoff}` : ''}`))) return result('The person declined. No session was opened.', true); }
+          if (s.outside) { const i = input0(block); if (!(await approval(s, run, block, '새 세션', `새 세션을 열까요?\n\n${i.title}\n${i.mission}${i.kickoff ? `\n\n첫 작업: ${i.kickoff}` : ''}`))) return result('The person declined. No session was opened.', true); }
           run.created = true;
         }
-        if (block.name === 'watch__status') run.outside = true;
+        if (block.name === 'watch__status') s.outside = true;
         if (block.name === 'watch__add_agreement') {
           const i = input0(block), ok = await approval(s, run, block, '변경 감시', `합의 대장에 등록할까요?\n\n${i.title} — ${i.partner}${i.contact ? ` (${i.contact})` : ''}\n${i.facts.map((f) => `${f.name}: ${f.value}`).join('\n')}`);
           if (!ok) return result('The user declined. Nothing was registered.', true);
@@ -137,7 +137,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
         const ok = await approval(s, run, block, found.connector.name, connectors.preview(found, input0(block)));
         if (!ok) return result('The user declined this action. Nothing was changed. Do not retry it unless they ask.', true);
       }
-      run.outside = true;
+      s.outside = true;
       const out = await connectors.run(found, input0(block));
       return result(typeof out === 'string' ? out : JSON.stringify(out));
     } catch (e) {
@@ -180,7 +180,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
           ...(u.server_tool_use && u.server_tool_use.web_search_requests ? { searches: u.server_tool_use.web_search_requests } : {}) });
         if (main) emit({ type: 'delta-end', id: s.id, mid });
         content = [...content, ...message.content]; last = message;
-        if (message.content.some((b) => /_tool_result$/.test(b.type))) run.outside = true;   // 웹 검색 결과
+        if (message.content.some((b) => /_tool_result$/.test(b.type))) s.outside = true;   // 웹 검색 결과
         // 서버 쪽 도구(웹 검색)가 길어져 잠시 멈춘 턴: 지금까지의 답을 붙여 다시 보내면 이어서 한다.
         if (message.stop_reason !== 'pause_turn') break;
       }
@@ -276,6 +276,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
     const run = { abort: new AbortController(), approvals: new Map() };
     running.set(id, run);
     const atts = attachments.map((x) => store.attachment(x)).filter(Boolean).map((m) => ({ type: 'attachment', id: m.id, name: m.name, kind: m.kind }));
+    if (atts.length) s.outside = true;
     // 첨부가 있으면 내용 블록으로: 첨부 먼저, 글은 뒤에
     run.input = atts.length ? [...atts, { type: 'text', text: String(text) || '(첨부를 봐 주세요)' }] : String(text);
     run.at = s.messages.length;   // 이 말 앞까지가 지난 대화
