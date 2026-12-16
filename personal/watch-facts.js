@@ -15,9 +15,10 @@ function amountsIn(text) {
   return out;
 }
 // 금액 항목인가: 이름이 돈을 뜻하거나, 값이 돈으로 적혔거나, 번호류가 아닌 네 자리 이상의 정수
-const MONEY_NAME = /금액|비용|견적|단가|총액|합계|금$|료$|대금|잔액|예산|요금|수수료|임금|급여|보수|price|amount|cost|fee|budget|total|rent/i, NOT_MONEY = /번호|전화|계좌|연도|코드|우편|수량|부수|인원|분량|no\.?$|phone|code|year|qty/i;
+const MONEY_NAME = /금액|비용|견적|단가|총액|합계|금$|료$|대금|잔액|예산|요금|수수료|임금|급여|보수|price|amount|cost|fee|budget|total|rent/i, NOT_MONEY = /번호|전화|계좌|연도|코드|우편|수량|부수|인원|분량|좌석|면적|참석|정원|주문|용량|거리|no\.?$|phone|code|year|qty|seats?|area|order/i;
+const MONEY_LAST = /(금액|비용|단가|총액|견적|요금|수수료|대금|가격|임금|급여|료|price|amount|cost|fee|rent)$/i;   // "인원당 비용"처럼 끝말이 돈이면 앞말과 상관없이 금액
 function isMoney(field, value = '') {
-  const v = flat(value); if (NOT_MONEY.test(field) || DATE.test(v) || !/\d/.test(v)) return false;
+  const v = flat(value); if ((NOT_MONEY.test(field) && !MONEY_LAST.test(flat(field))) || DATE.test(v) || !/\d/.test(v)) return false;
   if (/^[₩]?\s*[\d,.]+\s*(억|천만|백만|십만|만|천)?\s*(원|won|krw)?( ?\(.*\))?$/i.test(v)) return MONEY_NAME.test(field) || /원|만|억|₩|won|krw|\d,\d{3}/i.test(v) || /^[1-9]\d{3,}$/.test(v);
   return MONEY_NAME.test(field) && amountsIn(v).some((a) => a.marked);
 }
@@ -36,20 +37,25 @@ function daysIn(text) {
   return out;
 }
 // 원문에 나온 시각(분 단위, 0~1439). 오전 · 오후가 없는 12시 이하는 두 경우를 모두 넣는다
-function timesIn(text) {
-  const t = flat(text).toLowerCase(), out = new Set();
-  const put = (h, mi, half) => { if (h > 24 || mi > 59) return; if (half === 'pm') out.add((h % 12 + 12) * 60 + mi); else if (half === 'am') out.add((h % 12) * 60 + mi); else if (half === '24') out.add(h % 24 * 60 + mi); else { out.add(h % 24 * 60 + mi); if (h < 12) out.add((h + 12) * 60 + mi); } };
+const timesIn = (text) => new Set(timeMentions(text).flat());
+// 적힌 시각마다 가능한 값의 목록
+function timeMentions(text) {
+  const t = flat(text).toLowerCase(), list = [];
+  const put = (h, mi, half) => { const out = new Set(); fill(out, h, mi, half); if (out.size) list.push([...out]); };
+  const fill = (out, h, mi, half) => { if (h > 24 || mi > 59) return; if (half === 'pm') out.add((h % 12 + 12) * 60 + mi); else if (half === 'am') out.add((h % 12) * 60 + mi); else if (half === '24') out.add(h % 24 * 60 + mi); else { out.add(h % 24 * 60 + mi); if (h < 12) out.add((h + 12) * 60 + mi); } };
   for (const m of t.matchAll(/(오전|오후|저녁|밤|새벽|아침)?\s*(\d{1,2})시(?:\s*(\d{1,2})분|\s*(반))?/g)) put(+m[2], m[4] ? 30 : +(m[3] || 0), m[1] ? (/오후|저녁|밤/.test(m[1]) ? 'pm' : 'am') : '');
   for (const m of t.matchAll(/(오전|오후)?\s*(?<!\d)(\d{1,2}):(\d{2})\s*(am|pm|a\.m|p\.m)?/g)) put(+m[2], +m[3], m[1] ? (m[1] === '오후' ? 'pm' : 'am') : m[4] ? m[4][0] + 'm' : +m[2] > 12 || m[2].length === 2 ? '24' : '');
   for (const m of t.matchAll(/(?<![\d:])(\d{1,2})\s*(am|pm|a\.m|p\.m)\b/g)) put(+m[1], 0, m[2][0] + 'm');
-  return out;
+  return list;
 }
 
 // 새 값이 원문에서 확인되는가. 금액은 차액이나 비율로 적은 것도 인정하고, 날짜 · 시각은 바뀐 부분만 본다
 function found(field, from, to, text) {
   if (isMoney(field, from) || isMoney(field, to)) {
     const a = amountsIn(text).map((x) => x.value), f = amount(from), t = amount(to);
-    if (a.includes(t) || a.some((x) => x > 0 && Math.abs(f - t) === x)) return true;
+    if (a.includes(t)) return true;
+    if (!/추가|인상|인하|할인|더 |올[려리라랐]|내[려리렸]|증액|감액|깎|extra|additional|increase|raise|more|discount|reduc|less/i.test(flat(text))) return false;   // 차액으로 볼 말이 없으면 총액으로 읽는다
+    if (a.some((x) => x > 0 && Math.abs(f - t) === x)) return true;
     return [...flat(text).matchAll(/(\d+(?:\.\d+)?)\s*(?:%|퍼센트|프로)/g)].some((m) => [1 + m[1] / 100, 1 - m[1] / 100].some((k) => Math.round(f * k) === t));
   }
   const n = DATE.exec(flat(to)), o = DATE.exec(flat(from));
@@ -61,12 +67,19 @@ function found(field, from, to, text) {
   const hay = flat(text).toLowerCase(), words = flat(to).toLowerCase().split(/[\s,+·/()]+/).filter(Boolean);
   return hay.includes(flat(to).toLowerCase()) || words.every((x) => hay.includes(x));
 }
-// 원문의 금액 · 날짜 중 이미 아는 값(대장 · 앞서 알린 변경)에 없는 것. 침묵으로 끝내기 전에 한 번 되묻는 데 쓴다
-function unknownValues(text, known) {
-  const money = new Set(known.flatMap((v) => [...amountsIn(v).map((a) => a.value)])), days = known.map((v) => DATE.exec(flat(v))).filter(Boolean).map((m) => `${+m[2]}/${+m[3]}`);
-  return [...new Set([...amountsIn(text).filter((a) => a.marked && a.value >= 1000 && !money.has(a.value)).map((a) => `${a.value.toLocaleString('en-US')}원`),
-    ...daysIn(text).filter((x) => x.m && !days.includes(`${x.m}/${x.d}`)).map((x) => `${x.m}월 ${x.d}일`)])].slice(0, 5);
+// 글에 나온 금액 · 날짜 중 이미 아는 값에 없는 것. all 이면 시각과 호수 · 층도 본다(침묵으로 끝내기 전에 되묻는 데 쓴다)
+function unknownValues(text, known, all = false) {
+  const money = new Set(known.flatMap((v) => [...amountsIn(v).map((a) => a.value)])), days = known.flatMap((v) => daysIn(v)).filter((x) => x.m).map((x) => `${x.m}/${x.d}`);
+  const times = new Set(all ? known.flatMap((v) => [...timesIn(v)]) : []), hhmm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`, rooms = (v) => [...flat(v).matchAll(/(?<!\d)(\d{1,4})\s?(호|층)(?![가-힣]*차)/g)].map((m) => m[1] + m[2]), seen = new Set(all ? known.flatMap(rooms) : []);
+  return [...new Set([...amountsIn(text).filter((a) => a.marked && a.value >= 100 && !money.has(a.value)).map((a) => `${a.value.toLocaleString('en-US')}원`),
+    ...daysIn(text).filter((x) => x.m && !days.includes(`${x.m}/${x.d}`)).map((x) => `${x.m}월 ${x.d}일`),
+    ...(all ? [...timeMentions(text).filter((o) => !o.some((n) => times.has(n))).map((o) => hhmm(o[0])), ...rooms(text).filter((x) => !seen.has(x))] : [])])].slice(0, 6);
 }
-const emailOf = (s) => (/[^\s<>()",;:]+@[^\s<>()",;:]+\.[^\s<>()",;:]+/.exec(String(s || '')) || [''])[0].toLowerCase();
+const addresses = (s) => [...new Set([...String(s || '').matchAll(/[^\s<>()",;:'“”]+@[^\s<>()",;:'“”]+\.[^\s<>()",;:'“”]+/g)].map((m) => m[0].toLowerCase()))];
+// 주소는 마지막 꺾쇠 안의 것만 믿는다. 표시 이름에 적힌 주소는 보낸 사람이 마음대로 쓸 수 있다
+const emailOf = (s) => { const m = /<([^<>]*)>[^<>]*$/.exec(String(s || '')), a = addresses(m ? m[1] : s); return a.length === 1 ? a[0] : ''; };
+const disguised = (s) => addresses(s).length > 1;
+// 결재자의 답에 거절 · 보류로 읽히는 말이 있는가
+const declines = (s) => /반려|거절|불허|불가|보류|(승인|허가|결재|진행|수락)\S*\s*(할 수 없|못|안 |않|어렵|드리지|하지)|안 ?(돼|됩|되)|기존 (금액|조건)|reject|declin|denied|(not|n't|cannot)\s+(be\s+)?approve|on hold/i.test(flat(s));
 
-module.exports = { flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf };
+module.exports = { flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };

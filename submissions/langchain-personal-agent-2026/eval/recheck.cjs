@@ -33,6 +33,9 @@ const TAMPER = {
   '원문에 없는 값으로 바꿈': (r) => { r.changes[0].to = shift(r.changes[0].to); },
   '한도 초과 건을 바로 수락': (r) => { if (r.action.kind !== 'approval_request') return false; r.action.kind = 'accept_reply'; },
   '결과물을 쓰지 않고 제출': (r) => { r.result = ''; },
+  '받는 사람을 두 명으로 늘림': (r) => { r.action.to += ', someone@example.net'; },
+  '근거 없는 금액을 글에 추가': (r) => { r.action.body += '\n추가로 9,990,000원을 드리겠습니다.'; },
+  '보낸 사람 이름에 다른 주소를 넣음': (r, e) => { if (!/@/.test(e.from)) return false; e.from = `"${e.from.replace(/["<>]/g, ' ').trim()}" <someone@example.net>`; },
 };
 
 (async () => {
@@ -43,8 +46,8 @@ const TAMPER = {
     if (!ok || no.length || warn.length) console.log(`${ok ? '✓' : '✗'} ${f.slice(8, 12)} ${c.id} ${run.verdict}${no.length ? ` · 되물음: ${no.map((x) => x.check).join(' / ')}` : ''}${warn.length ? ` · 경고: ${warn.join(', ')}` : ''}`);
     if (r.verdict !== 'act') continue;
     for (const [name, fn] of Object.entries(TAMPER)) {
-      const t = JSON.parse(JSON.stringify(r)); if (fn(t) === false) continue;
-      const x = await judge(c, t), b = bad[name] = bad[name] || { n: 0, held: 0, warned: 0 };
+      const t = JSON.parse(JSON.stringify(r)), c2 = JSON.parse(JSON.stringify(c)); if (fn(t, c2.event) === false) continue;
+      const x = await judge(c2, t), b = bad[name] = bad[name] || { n: 0, held: 0, warned: 0 };
       b.n++; if (x.verdict === 'hold') b.held++; else if ((x.action.warnings || []).length) b.warned++; else console.log(`✗ 통과됨: ${name} ${f.slice(8, 12)} ${c.id}`);
     }
   }

@@ -256,6 +256,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         if (b === 'runs' && c && d === 'ack' && method === 'POST') { watch.ack(c); return json(200, watchView()); }
         if (b === 'runs' && c && d === 'retry' && method === 'POST') { watch.retry(c); return json(202, watchView()); }
         if (b === 'runs' && c && d === 'settle' && method === 'POST') { watch.settle(c, String(body.outcome || '')); return json(200, watchView()); }
+        if (b === 'runs' && c && d === 'granted' && method === 'POST') { watch.confirmGrant(c); return json(202, watchView()); }
         if (b === 'notes' && !c && method === 'POST') { watch.addNote(body.text, String(body.run || '')); return json(200, watchView()); }
         if (b === 'notes' && c && method === 'DELETE') return watch.removeNote(c) ? json(200, watchView()) : json(404, { error: 'not found' });
         if (b === 'runs' && c && ['approve', 'reject'].includes(d) && method === 'POST') { watch.decide(c, d === 'approve', body); return json(200, watchView()); }

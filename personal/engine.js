@@ -110,15 +110,24 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
         if (bad) return result(`invalid input: ${bad}`, true);
         // 기억은 사람이 "기억해 둘까요?"에 그렇다고 해야 남는다(설정에서 끌 수 있다).
         if (block.name === 'memory__save' && store.settings().memoryConfirm !== false) {
-          const ok = await approval(s, run, block, '기억', `기억해 둘까요?\n\n${String(input0(block).text || '').slice(0, 600)}`);
+          const ok = await approval(s, run, block, '기억', `기억해 둘까요?\n\n${String(input0(block).text || '')}`);
           if (!ok) return result('The person chose not to keep this. Nothing was saved. Do not ask again about the same fact.', true);
         }
         if (block.name === 'memory__forget') {
           const m = store.memory().find((x) => x.id === input0(block).id);
           if (m && !(await approval(s, run, block, '기억', `이 기억을 지울까요?\n\n${m.text}`))) return result('The person chose to keep it. Nothing was deleted.', true);
         }
+        // 새 세션은 승인 없이 열 수 있지만 한 턴에 하나뿐이고, 에이전트가 만든 세션이 다시 세션을 시작시키지 못한다.
+        // 바깥 글(메일 · 파일 · 웹)을 읽은 턴이면 그 글이 새 세션의 지시가 될 수 있으므로 사람에게 묻는다.
+        if (block.name === 'sessions__create') {
+          if (run.created) return result('Only one new session can be opened per turn. Ask the person before opening more.', true);
+          if (s.createdBy === 'agent' && String(input0(block).kickoff || '').trim()) return result('A session opened by the agent cannot start work in another session. Create it without kickoff, or ask the person.', true);
+          if (run.outside) { const i = input0(block); if (!(await approval(s, run, block, '새 세션', `새 세션을 열까요?\n\n${i.title}\n${i.mission}${i.kickoff ? `\n\n첫 작업: ${i.kickoff}` : ''}`))) return result('The person declined. No session was opened.', true); }
+          run.created = true;
+        }
+        if (block.name === 'watch__status') run.outside = true;
         if (block.name === 'watch__add_agreement') {
-          const i = input0(block), ok = await approval(s, run, block, '변경 감시', `합의 대장에 등록할까요?\n\n${i.title} — ${i.partner}${i.contact ? ` (${i.contact})` : ''}\n${i.facts.map((f) => `${f.name}: ${f.value}`).join('\n')}`.slice(0, 1200));
+          const i = input0(block), ok = await approval(s, run, block, '변경 감시', `합의 대장에 등록할까요?\n\n${i.title} — ${i.partner}${i.contact ? ` (${i.contact})` : ''}\n${i.facts.map((f) => `${f.name}: ${f.value}`).join('\n')}`);
           if (!ok) return result('The user declined. Nothing was registered.', true);
         }
         return result(JSON.stringify(await builtin(s, block.name, input0(block))));
@@ -128,6 +137,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
         const ok = await approval(s, run, block, found.connector.name, connectors.preview(found, input0(block)));
         if (!ok) return result('The user declined this action. Nothing was changed. Do not retry it unless they ask.', true);
       }
+      run.outside = true;
       const out = await connectors.run(found, input0(block));
       return result(typeof out === 'string' ? out : JSON.stringify(out));
     } catch (e) {
@@ -170,6 +180,7 @@ function createEngine({ store, connectors, getProvider, instructions, emit, getW
           ...(u.server_tool_use && u.server_tool_use.web_search_requests ? { searches: u.server_tool_use.web_search_requests } : {}) });
         if (main) emit({ type: 'delta-end', id: s.id, mid });
         content = [...content, ...message.content]; last = message;
+        if (message.content.some((b) => /_tool_result$/.test(b.type))) run.outside = true;   // 웹 검색 결과
         // 서버 쪽 도구(웹 검색)가 길어져 잠시 멈춘 턴: 지금까지의 답을 붙여 다시 보내면 이어서 한다.
         if (message.stop_reason !== 'pause_turn') break;
       }

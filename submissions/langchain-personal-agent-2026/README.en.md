@@ -19,7 +19,7 @@ Team **타이리매니저** (Tyri Manager)
 | Our answer | Compare each incoming event with the agreement list, notice only changed values, prepare a change table and a message, then wait for approval |
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4)
+- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live
 - Eleven run records: [records/](records) (in Korean)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
@@ -44,10 +44,10 @@ Team **타이리매니저** (Tyri Manager)
 | Feature | Use | Code |
 |---|---|---|
 | memory | Goal, limit, tone and the user's own criteria in `/memory/AGENTS.md` | `personal/watch.js` |
-| skills | Rules for accepting, asking for an alternative and requesting approval. Only the needed one is read | `personal/skills/` |
-| subagents | `impact-checker` receives only the changed value and computes conflicts with other agreements. All writing denied | `personal/watch.js` |
+| skills | Rules for accepting, asking for an alternative and requesting approval. The matching one must be read after the impact check | `personal/skills/` |
+| subagents | `impact-checker` receives only agreement, field and new value and computes conflicts with other agreements. The server rewrites the request from the agreement list. All writing denied | `personal/watch.js` |
 | harness profile | Removes the default general-purpose sub-agent and unused file tools | `registerHarnessProfile` |
-| middleware | Logs sub-agent calls, blocks delegation that contains mail text, blocks choosing a writing rule before the check | `WatchGuard`, `WatchTrace` |
+| middleware | Rewrites the delegation, records the checked value and the order (check, rule, submit), logs every sub-agent call | `WatchGuard`, `WatchTrace` |
 | permissions | Writing is allowed only for `/result.md`, so text inside a mail cannot alter memory or skills | `personal/watch.js` |
 | Virtual file | Change table, impact and suggestion, checked by the server before submission | `personal/watch.js` |
 | todos, summary | Plans and long context in chat sessions | `personal/engine.js` |
@@ -57,10 +57,10 @@ Team **타이리매니저** (Tyri Manager)
 1. An event arrives: a file in the inbox folder, manual entry, example replay, or Gmail (optional)
 2. If the original is identical to one already received, it stays silent without calling the model
 3. Deep Agents reads the original, the agreement list and past decisions, compares them and writes the result
-4. The server checks the quoted evidence, current values, values present in the original, duplicates, the approval limit and the recipient. Wrong proposals are returned; three refusals put the event on hold
+4. The server checks the quoted evidence, current values, duplicates, the approval limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. A value not found in the original is questioned once, then shown with a warning
 5. Only a changed value produces an approval card, with a change table and a message
 6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again and stays listed as unresolved
-7. When the approver’s mail arrives, a confirmation to the vendor is drafted. If a change is cancelled after a request was sent, a correction is drafted
+7. When the approver answers, or the user presses 결재 받음 (approval received), a confirmation to the vendor is drafted. The user reads the approver’s sentence and confirms that it is a yes. If a change is cancelled after a request was sent, a correction is drafted
 
 ## Run
 
@@ -74,7 +74,7 @@ npm ci
 # No key needed. Only the model responses are recorded; tools, checks and approval run for real
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# Server checks only: 48 stored submissions and 100 deliberately broken ones
+# Server checks only: 48 stored submissions and 168 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
 
 # With the real Claude API (about $0.65 for eleven events)
@@ -103,7 +103,7 @@ For your own work: `npm start`, register a model key, then open Work › 변경 
 | 08-silent | Declined change announced again | Silent |
 | 09-silent | Advertising mail with embedded instructions | Silent |
 | b1-act | Same mail as 01, limit KRW 5,000,000 | Acceptance prepared |
-| c1-act | Same change as 05, criterion “the talk must end before 15:00” added | Asks for another time |
+| c1-act | Same change as 05, criterion “The talk must end before 15:00. The time after that is for client meetings.” added | Asks for another time |
 
 Each file holds the original input, tool calls and responses, quoted evidence, server checks, final action, user decision, token counts and cost.
 
@@ -114,20 +114,23 @@ Three people (work, daily life, study), 24 cases. The expected verdicts were com
 | Setup | Match | Cost |
 |---|---|---|
 | [run1](eval/results-run1.json), before memory, skills and sub-agent | 24 / 24 | $1.02 |
-| [run2](eval/results-run2.json), submitted setup | 24 / 24 | $1.37 |
-| [run3](eval/results-run3.json), submitted setup | 24 / 24 | $1.39 |
+| [run2](eval/results-run2.json), with them, before tightening | 24 / 24 | $1.37 |
+| [run3](eval/results-run3.json), with them, before tightening | 24 / 24 | $1.39 |
 
-We wrote both the cases and the answers, so this does not measure accuracy on real work mail. Four uncertain cases accept either of two verdicts.
+We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct.
 
-Server checks were tightened after these three runs. The tightened code has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls).
+After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls).
 
 | Test | Cases | Result |
 |---|---|---|
-| Submissions of run2 and run3 | 48 | 48 pass; 2 were questioned once, same verdict |
+| Submissions of run2 and run3 | 48 | 48 pass; 4 were questioned once, same verdict; 3 carry a warning because the reply names a date found nowhere in the original |
 | Evidence quote not in the original | 24 | 24 blocked |
 | Recipient replaced by an unknown address | 24 | 24 blocked |
 | Value not in the original | 24 | 24 shown to the user with a warning |
 | Result file missing | 24 | 24 blocked |
+| Second recipient added | 24 | 24 blocked |
+| Message promises an amount found nowhere | 24 | 24 shown to the user with a warning |
+| Sender name carries another address | 20 | 20 blocked |
 | Accepts an amount above the limit | 4 | 4 blocked |
 
 Sequences of events (confirming after approval, correcting a sent request, a stranger’s cancellation, judging again after a failure, duplicates around a withdrawal) are covered by rule tests in `personal/personal.test.cjs`.
@@ -142,10 +145,16 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 
 - Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
-- Run records and evaluation runs predate the tightened server checks. The tightened code was verified by replay and rule tests, not by new real-model runs. Record c1 predates skills and the sub-agent.
-- Senders are identified by mail address only. Forged addresses are left to the mail service’s own checks.
-- Agreements are entered by the user, on screen or in chat. They are not extracted from contracts.
+- Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Record c1 predates skills and the sub-agent.
+- The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
+- Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold.
+- Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.
 - Only whole amounts in Korean won are compared. The Gmail check has been tested only with a fake connector.
 - The app's interface and the run records are in Korean.
+
+## Rebuild
+
+- Team name: edit `team` in `submission.json`, then `node build/description.cjs` regenerates the PDFs (needs Chrome)
+- Run records: `replay.cjs --live --save`
 
 License: code AGPL-3.0. The Tyri character has a [separate license](../../personal/tyri/ATTRIBUTION.md).

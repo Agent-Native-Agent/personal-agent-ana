@@ -127,9 +127,11 @@ function createConnectors({ root, dataDir, store, extra = [] }) {
     if (err) throw Object.assign(new Error(`invalid input: ${err}`), { userFacing: true });
     return found.tool.run(ctxFor(found.connector.id), input);
   }
+  // 승인할 내용은 자르지 않는다. 화면에 다 싣지 못할 만큼 길면 몇 자가 더 있는지 적는다
+  const whole = (s) => (s.length > 100_000 ? `${s.slice(0, 100_000)}\n\n… 뒤에 ${(s.length - 100_000).toLocaleString()}자 더 있음` : s);
   const preview = (found, input) => {
-    try { if (found.tool.preview) return String(found.tool.preview(input)).slice(0, 600); } catch {}
-    return JSON.stringify(input, null, 1).slice(0, 600);
+    try { if (found.tool.preview) return whole(String(found.tool.preview(input))); } catch {}
+    return whole(JSON.stringify(input, null, 1));
   };
 
   // 서버 안에서 쓰는 읽기 호출(아침 브리핑) — 켜져 있고 로그인된 커넥터의 읽기 도구만.
