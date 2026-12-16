@@ -6,23 +6,32 @@ const here = path.resolve(__dirname, '..'), s = JSON.parse(fs.readFileSync(path.
 const recs = fs.readdirSync(path.join(here, 'records')).sort().map((f) => ({ f, ...JSON.parse(fs.readFileSync(path.join(here, 'records', f), 'utf8')) }));
 const esc = (x) => String(x).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const V = { act: '행동', silent: '침묵', hold: '보류', withdraw: '철회' }, ST = { pending: '결정 대기', approved: '승인', rejected: '거절', withdrawn: '철회됨' };
-const shot = (n, h) => `<img style="max-height:${h}mm" src="data:image/png;base64,${fs.readFileSync(path.join(here, 'build/shots', `${n}.png`)).toString('base64')}">`;
+const shot = (n, h) => `<img style="max-height:${h}mm" src="data:image/jpeg;base64,${fs.readFileSync(path.join(here, 'build/shots', `${n}.jpg`)).toString('base64')}">`;
 const ul = (...a) => `<ul>${a.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const table = (head, rows) => `<table><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const sum = (k) => recs.reduce((a, r) => a + k(r.run), 0), model = recs.filter((r) => r.run.calls), count = (v) => recs.filter((r) => r.run.verdict === v).length;
-const b = recs.find((r) => r.scenario === 'b'), a1 = recs[0];
-const ctx = { s, recs, esc, V, ST, shot, ul, table, sum, model, count, a1, b };
-const css = `@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:10.5pt/1.6 "Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1D2939;word-break:keep-all}
-.p{width:210mm;height:297mm;padding:19mm 18mm 16mm;page-break-after:always;position:relative;overflow:hidden}.p:last-child{page-break-after:auto}.p>footer{position:absolute;bottom:9mm;left:18mm;right:18mm;display:flex;justify-content:space-between;font-size:8pt;color:#98A2B3}
-h2{font-size:19pt;line-height:1.35;margin:0 0 7mm}h3{font-size:12pt;margin:6mm 0 2mm}ul{margin:2mm 0 4mm;padding-left:5mm}li{margin:.8mm 0}
-table{width:100%;border-collapse:collapse;font-size:9.3pt;line-height:1.5;margin:2mm 0 4mm}th{text-align:left;color:#667085;font-size:8.6pt}th,td{padding:1.7mm 3mm 1.7mm 0;border-bottom:.2mm solid #E4E7EC;vertical-align:top}td:first-child{font-weight:600}
+const b = recs.find((r) => r.scenario === 'b'), a1 = recs[0], c1 = recs.find((r) => r.scenario === 'c'), a5 = recs.find((r) => r.event.id === 'ev_05');
+const svg = (n, h) => `<div class="dia" style="max-height:${h}mm">${fs.readFileSync(path.join(here, 'build/svg', `${n}.svg`), 'utf8').replace('<svg ', `<svg style="width:100%;height:auto;max-height:${h}mm" `)}</div>`;
+// 검증 세트 수치: run1 은 메모리 · 스킬 · 서브에이전트 적용 전, run2 · run3 은 제출 구성
+const ev = (() => {
+  const run = (n) => JSON.parse(fs.readFileSync(path.join(here, `eval/results-run${n}.json`), 'utf8')), r1 = run(1), r2 = run(2), r3 = run(3), all = [...r2.cases, ...r3.cases], n = r2.total, avg = (k) => all.reduce((a, c) => a + k(c), 0) / all.length;
+  const act = all.filter((c) => c.verdict === 'act'), quiet = all.filter((c) => c.verdict !== 'act'), task = (l) => l.filter((c) => c.steps.some((x) => x.tool === 'task')).length;
+  return { n, right: r2.right + r3.right, before: r1.right, sec: avg((c) => c.ms / 1000).toFixed(0), calls: avg((c) => c.calls).toFixed(1), cost: avg((c) => c.usage.cost).toFixed(3), costBefore: (r1.cost / r1.total).toFixed(3),
+    actRuns: act.length, actTask: task(act), quietRuns: quiet.length, quietTask: task(quiet), multi: r2.cases.filter((c) => c.expect.length > 1).length,
+    rows: ['dana', 'evan', 'grace'].map((p) => { const l = r2.cases.filter((c) => c.person === p), m = r3.cases.filter((c) => c.person === p); return { p, n: l.length, act: l.filter((c) => c.verdict === 'act').length, quiet: l.filter((c) => c.verdict !== 'act').length, r2: l.filter((c) => c.ok).length, r3: m.filter((c) => c.ok).length }; }) };
+})();
+const ctx = { s, recs, esc, V, ST, shot, ul, table, sum, model, count, a1, b, c1, a5, svg, ev };
+const css = `@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:9.8pt/1.55 "Pretendard","Nanum Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1D2939;word-break:keep-all}
+.p{width:210mm;height:297mm;padding:15mm 18mm 15mm;page-break-after:always;position:relative;overflow:hidden}.p:last-child{page-break-after:auto}.p>footer{position:absolute;bottom:9mm;left:18mm;right:18mm;display:flex;justify-content:space-between;font-size:8pt;color:#98A2B3}
+h2{font-size:18pt;line-height:1.3;margin:0 0 5mm}h3{font-size:11.5pt;margin:4.5mm 0 1.5mm}ul{margin:2mm 0 4mm;padding-left:5mm}li{margin:.8mm 0}
+table{width:100%;border-collapse:collapse;font-size:8.8pt;line-height:1.45;margin:1.5mm 0 3mm}th{text-align:left;color:#667085;font-size:8.6pt}th,td{padding:1.3mm 3mm 1.3mm 0;border-bottom:.2mm solid #E4E7EC;vertical-align:top}td:first-child{font-weight:600}
 img{display:block;max-width:100%;margin:3mm auto;border:.2mm solid #E4E7EC;border-radius:1.5mm}.two{display:grid;grid-template-columns:1fr;gap:2mm}.two img{max-height:98mm!important}
-.mono,pre{font-family:Menlo,monospace;font-size:8.2pt}pre{background:#F2F4F7;padding:3.5mm;border-radius:1.5mm;white-space:pre-wrap;line-height:1.55}b.act{color:#1F3F8F}b.silent{color:#667085}
+.mono,pre{font-family:Menlo,"Nanum Gothic",monospace;font-size:7.6pt}pre{background:#F2F4F7;padding:3.5mm;border-radius:1.5mm;white-space:pre-wrap;line-height:1.55}b.act{color:#1F3F8F}b.silent{color:#667085}
 .flow{display:flex;align-items:center;gap:2mm;margin:0 0 6mm}.flow div{flex:1;background:#F2F4F7;border-radius:1.5mm;padding:3mm 2mm;text-align:center}.flow b{display:block;font-size:9.5pt}.flow span{font-size:7.8pt;color:#667085}.flow i{font-style:normal;color:#98A2B3}
-.cover{padding-top:44mm}.cover small{color:#667085;font-size:10.5pt}.cover h1{font-size:36pt;line-height:1.25;margin:4mm 0 2mm}.lead{font-size:15pt;margin:0 0 4mm;color:#475467}.cover dl{display:grid;grid-template-columns:32mm 1fr;gap:3.5mm 0;margin:0;border-top:.3mm solid #1D2939;padding-top:7mm}.cover dt{color:#667085}.cover dd{margin:0;font-weight:600}
-.state{margin:0 0 16mm;padding:4mm 0 0;color:#475467;font-size:10.5pt}blockquote{margin:2mm 0;padding:3.5mm 5mm;background:#F2F4F7;border-radius:1.5mm;font-size:11pt;font-weight:600}html[lang=en] body{font-size:10pt;word-break:normal}html[lang=en] table{font-size:8.8pt}`;
+.cover{padding-top:6mm}.cover small{color:#667085;font-size:10.5pt}.cover h1{font-size:34pt;line-height:1.25;margin:4mm 0 2mm}.lead{font-size:15pt;margin:0 0 4mm;color:#475467}.cover dl{display:grid;grid-template-columns:32mm 1fr;gap:2.6mm 0;margin:8mm 0 0;border-top:.3mm solid #1D2939;padding-top:6mm}.cover dt{color:#667085}.cover dd{margin:0;font-weight:600}
+.state{margin:7mm 0 0;color:#475467;font-size:9.5pt}.grid{display:grid;grid-template-columns:1fr 1fr;gap:3mm 5mm}figure{margin:0}figure img{margin:0 0 1.5mm}figcaption{font-size:8.6pt;line-height:1.45;color:#475467}figcaption b{color:#1D2939;margin-right:1.5mm}.dia{border:0}.dia svg{display:block;margin:0 auto}.dia svg,.dia svg *{font-family:"Pretendard","Nanum Gothic","Apple SD Gothic Neo",sans-serif!important}.note{font-size:8.6pt;color:#667085}.side{display:grid;grid-template-columns:1fr 92mm;gap:6mm;align-items:start}.side img{margin:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.pair img{margin:0 auto}blockquote{margin:2mm 0;padding:3.5mm 5mm;background:#F2F4F7;border-radius:1.5mm;font-size:11pt;font-weight:600}html[lang=en] body{font-size:9.4pt;word-break:normal}html[lang=en] table{font-size:8.4pt}`;
 const chrome = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((x) => fs.existsSync(x));
-for (const [lang, out, foot] of [['ko', 'description.pdf', '타이리 변경 감시 — 2026 LangChain Personal Agent Hackathon 제출작'], ['en', 'description.en.pdf', 'Tyri Change Watch — submission to the 2026 LangChain Personal Agent Hackathon']]) {
+for (const [lang, out, foot] of [['ko', 'description.pdf', '타이리 퍼스널 에이전트 · 타이리매니저 — 2026 LangChain Personal Agent Hackathon 제출작'], ['en', 'description.en.pdf', 'Tyri Personal Agent · 타이리매니저 — submission to the 2026 LangChain Personal Agent Hackathon']]) {
   const pages = require(`./pages.${lang}.cjs`)(ctx);
   if (pages.length !== 10) throw new Error(`${lang}: 10쪽이어야 합니다`);
   const html = `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>${foot}</title><style>${css}</style>${pages.map((p, i) => `<section class="p">${p}<footer><span>${foot}</span><span>${i + 1} / 10</span></footer></section>`).join('')}`;

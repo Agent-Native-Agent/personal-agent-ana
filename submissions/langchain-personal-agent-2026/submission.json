@@ -1,10 +1,10 @@
 {
-  "title": "타이리 변경 감시 — 합의가 바뀔 때만 말하는 개인 에이전트",
-  "team": "",
+  "title": "타이리 퍼스널 에이전트",
+  "team": "타이리매니저",
   "statement": "본 산출물은 LangChain KR(랭체인코리아)이 주최하고 AIFactory(인공지능팩토리)가 주관하는 “2026 LangChain Personal Agent Hackathon”에 제출하기 위해 작성했습니다.",
   "statementEn": "This work was prepared as a submission to the 2026 LangChain Personal Agent Hackathon, hosted by LangChain KR and organized by AIFactory.",
-  "summary": "업체와 합의한 금액 · 날짜 · 장소를 대장에 두고, 메일 · 일정 · 파일이 도착할 때마다 대조합니다. 실제로 바뀐 것만 변경표와 보낼 글까지 준비해 알리고, 나머지는 이유만 기록하고 침묵합니다.",
-  "user": "여러 업체와의 약속을 혼자 챙기는 소규모 회사 운영 담당자",
+  "summary": "합의한 금액 · 날짜 · 장소를 대장에 두고, 메일 · 일정 · 파일이 도착할 때마다 LangChain Deep Agents 로 대조합니다. 실제로 바뀐 것만 변경표와 보낼 글까지 준비해 알리고, 나머지는 이유만 기록하고 침묵합니다. 대화 · 아침 브리핑 · 세션이 같은 판단 기록을 함께 사용합니다.",
+  "user": "여러 업체 · 기관과의 약속을 혼자 챙기는 사람",
   "competition": {
     "name": "2026 LangChain Personal Agent Hackathon",
     "url": "https://aifactory.space/ko/competitions/9326",
@@ -39,6 +39,18 @@
     {
       "label": "예제 시나리오",
       "file": "example/scenario.json"
+    },
+    {
+      "label": "검증 세트",
+      "file": "eval/cases.json"
+    },
+    {
+      "label": "검증 결과 1회차",
+      "file": "eval/results-run2.json"
+    },
+    {
+      "label": "검증 결과 2회차",
+      "file": "eval/results-run3.json"
     }
   ],
   "requirements": [
@@ -60,7 +72,7 @@
     {
       "name": "실행 기록 5건 이상",
       "done": true,
-      "note": "실제 Claude API 로 실행한 10건 — 행동 4, 침묵 5, 철회 1. 승인 1건과 거절 1건 포함"
+      "note": "실제 Claude API 로 실행한 11건 — 행동 5, 침묵 5, 철회 1. 승인 1건과 거절 1건 포함"
     },
     {
       "name": "단계 · 범위 · 한계",
@@ -69,8 +81,8 @@
     },
     {
       "name": "팀명",
-      "done": false,
-      "note": "설명서 표지와 이 화면에 들어갈 이름"
+      "done": true,
+      "note": "타이리매니저"
     },
     {
       "name": "참가 신청과 제출",
@@ -82,22 +94,22 @@
     {
       "name": "실제 유용성",
       "points": 30,
-      "evidence": "변경표, 다른 합의에 미치는 영향, 권하는 다음 단계, 바로 보낼 수 있는 글을 한 카드로 제공"
+      "evidence": "변경표, 다른 합의에 미치는 영향, 바로 보낼 글을 한 카드로 제공. 승인하면 메일 앱에 내용이 채워져 열림"
     },
     {
       "name": "판단 정확성",
       "points": 25,
-      "evidence": "재수신 · 다른 문장의 같은 사실 · 진행 공유 · 거절한 건의 재안내 · 광고에는 침묵, 정정 메일이 오면 대기 중인 제안을 철회"
+      "evidence": "별도 검증 세트 24건을 두 번 실행해 48 / 48 일치(자체 작성 자료). 재수신 · 같은 사실 · 광고에는 침묵, 정정 메일이 오면 제안 철회"
     },
     {
       "name": "작업 완수",
       "points": 20,
-      "evidence": "DeepAgents 가 원문 · 대장 · 지난 결정을 조회하고 결과물을 작성해 제출. 키 없이 같은 장면을 재생"
+      "evidence": "Deep Agents 의 메모리 · 스킬 · 서브에이전트 · 권한 · 가상 파일로 조회, 충돌 검토, 결과물 작성, 제출까지 수행. 키 없이 같은 장면을 재생"
     },
     {
       "name": "개인화",
       "points": 15,
-      "evidence": "결재 한도를 300만 원에서 500만 원으로 바꾸면 같은 메일에 결재 요청 대신 수락 회신을 준비"
+      "evidence": "결재 한도 또는 사용자가 쓴 기준 한 줄만 바꿔도 같은 메일에 다른 회신을 준비"
     },
     {
       "name": "통제 · 추적",
@@ -106,10 +118,20 @@
     }
   ],
   "limits": [
-    "승인한 글은 outbox 폴더에 파일로 저장하며 실제 메일 발송은 하지 않습니다.",
-    "실행 기록의 기대 판단은 직접 정한 10건입니다. 실제 업무 메일에서의 정확도는 측정하지 않았습니다.",
-    "합의 대장은 사용자가 직접 등록합니다. 계약서에서 자동으로 뽑지 않습니다.",
-    "금액은 원화 정수만 비교하고, 날짜는 YYYY-MM-DD 형식으로 등록한 항목만 형식을 검사합니다.",
-    "Gmail 확인 기능은 가짜 커넥터로만 시험했습니다."
+    "승인한 글을 자동으로 발송하지 않습니다. 파일로 저장하고 메일 앱에 채워 주며, 보내기는 사용자가 직접 누릅니다.",
+    "검증 세트 24건과 정답은 개발자가 직접 작성했습니다. 실제 업무 메일에서의 정확도는 측정하지 않았습니다.",
+    "행동 판단은 첫 제출이 자주 반려됩니다. 결과물 작성과 제출을 같은 단계에서 시도하기 때문이며, 서버가 되돌려 다시 제출하게 합니다.",
+    "기록 c1 은 메모리 · 스킬 · 서브에이전트 적용 전 구성에서 실행한 것입니다.",
+    "합의 대장은 사용자가 화면이나 대화로 등록합니다. 계약서에서 자동으로 뽑지 않습니다.",
+    "금액은 원화 정수만 비교합니다. Gmail 확인은 가짜 커넥터로만 시험했습니다."
+  ],
+  "titleEn": "Tyri Personal Agent",
+  "limitsEn": [
+    "Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.",
+    "We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.",
+    "The first submission of an “act” verdict is often refused, because the agent tries to write the result and submit in one step. The server returns it and the agent submits again.",
+    "Record c1 was run on the setup before memory, skills and the sub-agent were added.",
+    "Agreements are entered by the user, on screen or in chat. They are not extracted from contracts.",
+    "Only whole amounts in Korean won are compared. The Gmail check has been tested only with a fake connector."
   ]
 }

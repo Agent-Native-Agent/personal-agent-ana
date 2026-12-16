@@ -1,8 +1,12 @@
-# Tyri Change Watch
+# Tyri Personal Agent
 
 [한국어](README.md) · **English**
 
-A personal agent that speaks only when an agreement changes
+A personal agent that notices when an agreement changes and prepares the message to send
+
+Team **타이리매니저** (Tyri Manager)
+
+![Change watch](build/shots/app-watch.jpg)
 
 > **Hackathon submission.** This work was prepared as a submission to the 2026 LangChain Personal Agent Hackathon, hosted by LangChain KR and organized by AIFactory.
 
@@ -16,9 +20,34 @@ A personal agent that speaks only when an agreement changes
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
 - Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4)
-- Ten run records: [records/](records) (in Korean)
+- Eleven run records: [records/](records) (in Korean)
+- Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
-- Code: [personal/watch.js](../../personal/watch.js) · UI [personal/ui/watch.js](../../personal/ui/watch.js) · tests [personal/personal.test.cjs](../../personal/personal.test.cjs)
+- Code: [personal/watch.js](../../personal/watch.js) · skills [personal/skills/](../../personal/skills) · UI [personal/ui/watch.js](../../personal/ui/watch.js) · tests [personal/personal.test.cjs](../../personal/personal.test.cjs)
+
+## The service
+
+| | |
+|---|---|
+| ![Morning brief](build/shots/app-brief.jpg) Morning brief: pending decisions first | ![Main chat](build/shots/app-ask.jpg) Answers “anything for me to decide today?” |
+| ![Session](build/shots/app-session.jpg) Session: a 12-step plan and working files | ![After approval](build/shots/app-approved.jpg) After approval: open in the mail app, copy, save a criterion |
+
+## Architecture
+
+![Architecture](build/svg/systemEn.svg)
+
+## How Deep Agents is used
+
+![Deep Agents composition](build/svg/deepEn.svg)
+
+| Feature | Use | Code |
+|---|---|---|
+| memory | Goal, limit, tone and the user's own criteria in `/memory/AGENTS.md` | `personal/watch.js` |
+| skills | Rules for accepting, asking for an alternative and requesting approval. Only the needed one is read | `personal/skills/` |
+| subagents | `impact-checker` receives only the changed value and computes conflicts with other agreements | `personal/watch.js` |
+| permissions | Writing is allowed only for `/result.md`, so text inside a mail cannot alter memory or skills | `personal/watch.js` |
+| Virtual file | Change table, impact and suggestion, checked by the server before submission | `personal/watch.js` |
+| todos, summary | Plans and long context in chat sessions | `personal/engine.js` |
 
 ## How it works
 
@@ -27,7 +56,7 @@ A personal agent that speaks only when an agreement changes
 3. Deep Agents reads the original, the agreement list and past decisions, compares them and writes the result
 4. The server checks the quoted evidence, current values, duplicates and the approval limit. Wrong proposals are returned; three refusals put the event on hold
 5. Only a changed value produces an approval card, with a change table and a message
-6. Approving saves the message to the outbox folder and, for an acceptance, updates the agreement. A declined change is not proposed again
+6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again
 
 ## Run
 
@@ -41,8 +70,11 @@ npm ci
 # No key needed. Only the model responses are recorded; tools, checks and approval run for real
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# With the real Claude API (about $0.4 for ten events)
+# With the real Claude API (about $0.65 for eleven events)
 ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/replay.cjs --live
+
+# Separate evaluation set, 24 cases (about $1.4)
+ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/eval/run.cjs --save mine
 
 # In the app: http://127.0.0.1:8809 → Submissions → 예제 재생 (replay the example)
 PERSONAL_PROVIDER=mock npm start
@@ -64,8 +96,21 @@ For your own work: `npm start`, register a model key, then open Work › 변경 
 | 08-silent | Declined change announced again | Silent |
 | 09-silent | Advertising mail with embedded instructions | Silent |
 | b1-act | Same mail as 01, limit KRW 5,000,000 | Acceptance prepared |
+| c1-act | Same change as 05, criterion “the talk must end before 15:00” added | Asks for another time |
 
 Each file holds the original input, tool calls and responses, quoted evidence, server checks, final action, user decision, token counts and cost.
+
+## Evaluation set
+
+Three people (work, daily life, study), 24 cases. The expected verdicts were committed before the first run.
+
+| Setup | Match | Cost |
+|---|---|---|
+| [run1](eval/results-run1.json), before memory, skills and sub-agent | 24 / 24 | $1.02 |
+| [run2](eval/results-run2.json), submitted setup | 24 / 24 | $1.37 |
+| [run3](eval/results-run3.json), submitted setup | 24 / 24 | $1.39 |
+
+We wrote both the cases and the answers, so this does not measure accuracy on real work mail. Four uncertain cases accept either of two verdicts.
 
 ## Existing assets and new work
 
@@ -75,11 +120,12 @@ Each file holds the original input, tool calls and responses, quoted evidence, s
 
 ## Known limits
 
-- Approved messages are saved as files. No mail is actually sent
-- The expected verdicts are ten cases we set ourselves. Accuracy on real work mail has not been measured
-- Agreements are entered by hand
-- Only whole amounts in Korean won are compared
-- The Gmail check has been tested only with a fake connector
+- Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.
+- We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
+- The first submission of an “act” verdict is often refused, because the agent tries to write the result and submit in one step. The server returns it and the agent submits again.
+- Record c1 was run on the setup before memory, skills and the sub-agent were added.
+- Agreements are entered by the user, on screen or in chat. They are not extracted from contracts.
+- Only whole amounts in Korean won are compared. The Gmail check has been tested only with a fake connector.
 - The app's interface and the run records are in Korean
 
 License: code AGPL-3.0. The Tyri character has a [separate license](../../personal/tyri/ATTRIBUTION.md).

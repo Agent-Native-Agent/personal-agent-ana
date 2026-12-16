@@ -708,6 +708,7 @@ test('watch and submissions routes: demo data stays apart, only listed files are
   await until(() => t.api.watch && !r.json.busy);
   for (let i = 0; i < 100; i++) { r = await request(t.api, 'GET', '/api/personal/watch?space=demo'); if (r.json.runs[0].status === 'done') break; await new Promise((x) => setTimeout(x, 30)); }
   assert.equal(r.json.runs[0].verdict, 'act'); assert.equal(t.api.watch.state().runs.length, 0); assert.equal(t.api.store.usage(0).length, 0);
+  for (const [v, want] of [['b', 'b'], ['c', 'c'], ['a', 'a'], ['toString', 'a']]) assert.equal((await request(t.api, 'POST', '/api/personal/watch/demo/reset', { body: { variant: v } })).json.demo.variant, want);
   assert.equal((await request(t.api, 'POST', '/api/personal/watch/agreements', { body: { title: 'x', facts: {} } })).code, 400);
   assert.equal((await request(t.api, 'POST', '/api/personal/watch/events', { body: { body: 'x' }, headers: { origin: 'http://evil.example' } })).code, 403);
   const s = (await request(t.api, 'GET', '/api/personal/submissions')).json.submissions[0];

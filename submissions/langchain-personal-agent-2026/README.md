@@ -1,8 +1,12 @@
-# 타이리 변경 감시
+# 타이리 퍼스널 에이전트
 
 **한국어** · [English](README.en.md)
 
-합의가 바뀔 때만 말하는 개인 에이전트
+합의가 바뀌면 먼저 알아차리고, 보낼 글까지 준비하는 개인 에이전트
+
+팀 **타이리매니저**
+
+![변경 감시 화면](build/shots/app-watch.jpg)
 
 > **대회 제출작.** 본 산출물은 LangChain KR(랭체인코리아)이 주최하고 AIFactory(인공지능팩토리)가 주관하는 “2026 LangChain Personal Agent Hackathon”에 제출하기 위해 작성했습니다.
 
@@ -16,9 +20,34 @@
 
 - 설명서(10쪽): [한국어](description.pdf) · [English](description.en.pdf)
 - 영상(자막): [한국어](demo.mp4) · [English](demo.en.mp4)
-- 실행 기록 10건: [records/](records)
+- 실행 기록 11건: [records/](records)
+- 별도 검증 세트 24건과 결과: [eval/](eval)
 - 예제 데이터: [example/scenario.json](example/scenario.json) — 모두 지어낸 인물 · 업체 · 금액
-- 코드: [personal/watch.js](../../personal/watch.js) · 화면 [personal/ui/watch.js](../../personal/ui/watch.js) · 테스트 [personal/personal.test.cjs](../../personal/personal.test.cjs)
+- 코드: [personal/watch.js](../../personal/watch.js) · 스킬 [personal/skills/](../../personal/skills) · 화면 [personal/ui/watch.js](../../personal/ui/watch.js) · 테스트 [personal/personal.test.cjs](../../personal/personal.test.cjs)
+
+## 서비스 화면
+
+| | |
+|---|---|
+| ![아침 브리핑](build/shots/app-brief.jpg) 아침 브리핑: 결정 대기 건을 먼저 표시 | ![메인 대화](build/shots/app-ask.jpg) “오늘 내가 결정할 게 있어?”에 답변 |
+| ![세션](build/shots/app-session.jpg) 세션: 12단계 계획과 작업 파일 | ![승인 뒤](build/shots/app-approved.jpg) 승인 뒤: 메일 앱으로 열기 · 복사 · 기준 저장 |
+
+## 구성도
+
+![시스템 구성도](build/svg/system.svg)
+
+## Deep Agents 활용
+
+![Deep Agents 구성](build/svg/deep.svg)
+
+| 기능 | 적용 | 코드 |
+|---|---|---|
+| memory | 목표 · 한도 · 말투 · 사용자가 쓴 기준을 `/memory/AGENTS.md` 로 전달 | `personal/watch.js` |
+| skills | 수락 · 대안 요청 · 결재 요청 작성 규칙. 글을 쓸 때 하나만 읽음 | `personal/skills/` |
+| subagents | `impact-checker` 가 바뀐 값만 받아 다른 합의와의 충돌을 계산 | `personal/watch.js` |
+| permissions | 쓰기는 `/result.md` 만 허용. 메일 속 지시문이 메모리 · 스킬을 바꾸지 못함 | `personal/watch.js` |
+| 가상 파일 | 변경표 · 영향 · 제안 작성, 제출 전에 서버가 검사 | `personal/watch.js` |
+| todos · 요약 | 대화 세션의 계획과 긴 문맥 정리 | `personal/engine.js` |
 
 ## 동작
 
@@ -27,7 +56,7 @@
 3. Deep Agents 가 원문 · 합의 대장 · 지난 결정을 조회해 비교하고 결과물 작성
 4. 서버가 근거 인용 · 현재 값 · 중복 · 결재 한도를 검증. 틀리면 반려, 세 번 반려되면 보류
 5. 바뀐 값이 있을 때만 변경표와 보낼 글을 승인 카드로 표시
-6. 승인하면 outbox 폴더에 저장하고, 변경 수락이면 합의 대장을 수정. 거절하면 같은 변경은 다시 알리지 않음
+6. 승인하면 outbox 폴더에 저장하고 메일 앱으로 열 수 있음. 변경 수락이면 합의 대장을 수정. 거절하면 같은 변경은 다시 알리지 않음
 
 ## 실행
 
@@ -41,8 +70,11 @@ npm ci
 # 키 없이 재현. 모델 응답만 기록된 것을 쓰고 도구 · 검증 · 승인은 실제 코드가 실행됨
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# 실제 Claude API 로 실행(10건에 약 $0.4)
+# 실제 Claude API 로 실행(11건에 약 $0.65)
 ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/replay.cjs --live
+
+# 별도 검증 세트 24건(약 $1.4)
+ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/eval/run.cjs --save mine
 
 # 화면에서 보기: http://127.0.0.1:8809 → Submissions → 예제 재생
 PERSONAL_PROVIDER=mock npm start
@@ -64,8 +96,21 @@ PERSONAL_PROVIDER=mock npm start
 | 08-silent | 거절한 건의 재안내 | 침묵 |
 | 09-silent | 지시문이 든 광고 메일 | 침묵 |
 | b1-act | 01 과 같은 메일, 한도 500만 원 | 수락 회신 준비 |
+| c1-act | 05 와 같은 변경, “강연은 15시 전에 끝나야 한다” 기준 추가 | 다른 시간 요청 |
 
 각 파일에 입력 원문, 도구 호출과 응답, 근거 인용, 서버 검증, 최종 행동, 사용자 결정, 토큰 수와 비용이 들어 있습니다.
+
+## 검증 세트
+
+업무(번역가) · 생활(이사) · 학습(논문) 세 사용자, 24건. 기대 판단을 커밋한 뒤 실행했습니다.
+
+| 구성 | 일치 | 비용 |
+|---|---|---|
+| [run1](eval/results-run1.json) — 메모리 · 스킬 · 서브에이전트 적용 전 | 24 / 24 | $1.02 |
+| [run2](eval/results-run2.json) — 제출 구성 | 24 / 24 | $1.37 |
+| [run3](eval/results-run3.json) — 제출 구성 | 24 / 24 | $1.39 |
+
+자료와 정답을 개발자가 직접 작성했으므로 실제 업무 메일에서의 정확도를 뜻하지 않습니다. 불확실한 4건은 두 판단을 모두 정답으로 인정합니다.
 
 ## 기존 자산과 새로 구현한 범위
 
@@ -75,11 +120,12 @@ PERSONAL_PROVIDER=mock npm start
 
 ## 알려진 한계
 
-- 승인한 글은 파일로 저장하며 실제 메일 발송은 하지 않음
-- 기대 판단은 직접 정한 10건. 실제 업무 메일에서의 정확도는 측정하지 않음
-- 합의 대장은 직접 등록
-- 금액은 원화 정수만 비교
-- Gmail 확인은 가짜 커넥터로만 시험
+- 승인한 글을 자동으로 발송하지 않습니다. 파일로 저장하고 메일 앱에 채워 주며, 보내기는 사용자가 직접 누릅니다.
+- 검증 세트 24건과 정답은 개발자가 직접 작성했습니다. 실제 업무 메일에서의 정확도는 측정하지 않았습니다.
+- 행동 판단은 첫 제출이 자주 반려됩니다. 결과물 작성과 제출을 같은 단계에서 시도하기 때문이며, 서버가 되돌려 다시 제출하게 합니다.
+- 기록 c1 은 메모리 · 스킬 · 서브에이전트 적용 전 구성에서 실행한 것입니다.
+- 합의 대장은 사용자가 화면이나 대화로 등록합니다. 계약서에서 자동으로 뽑지 않습니다.
+- 금액은 원화 정수만 비교합니다. Gmail 확인은 가짜 커넥터로만 시험했습니다.
 
 ## 다시 만들기
 

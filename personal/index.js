@@ -59,7 +59,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     if (demo && !variant) return demo;
     const src = submissions.scenario(); if (!src) return null;
     const tape = recordedProvider(src.tapes), w = demo ? demo.watch : createWatch({ dir: path.join(store.dir, 'watch-demo'), store, getProvider: () => demo.tape, emit });
-    const want = variant && src.scenario.variants[variant] ? variant : 'a';
+    const want = Object.hasOwn(src.scenario.variants, variant || '') ? variant : 'a';
     const play = createScenario({ watch: w, scenario: src.scenario, variant: want });
     demo = { watch: w, tape, play, title: want === 'a' ? src.scenario.title : src.scenario.variants[want].title };
     return demo;
@@ -243,7 +243,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         if (b === 'demo' && method === 'POST') {
           const cur = demoSpace(); if (!cur) return json(404, { error: '예제 시나리오가 없습니다.' });
           if (cur.watch.busy()) return json(409, { error: '앞의 이벤트를 판단하는 중입니다.' });
-          if (c === 'reset') demoSpace(body.variant === 'b' ? 'b' : 'a');
+          if (c === 'reset') demoSpace(String(body.variant || 'a'));
           else if (c === 'next') cur.play.next();
           else return json(404, { error: 'not found' });
           return json(200, watchView('demo'));
