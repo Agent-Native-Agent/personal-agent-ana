@@ -1,0 +1,109 @@
+{
+  "scenario": "a",
+  "label": "거절한 건의 재안내",
+  "expected": "silent",
+  "profile": {
+    "approvalLimit": 3000000
+  },
+  "event": {
+    "id": "ev_08",
+    "source": "mail",
+    "at": "2026-12-16T00:05:00.000Z",
+    "from": "Paper & Co <print@example.com>",
+    "subject": "[재안내] 교재 납품 일정",
+    "body": "안녕하세요. 어제 말씀드린 대로 교재는 1월 18일에 납품할 예정임을 다시 안내드립니다. 감사합니다.",
+    "hash": "03f7d1f91711ea2e70f02ac81a6f3c0edc3a759c6c3f2421253505db2d926b22"
+  },
+  "run": {
+    "id": "run_08",
+    "event": "ev_08",
+    "at": "2026-12-16T09:43:07.327Z",
+    "status": "done",
+    "verdict": "silent",
+    "headline": "이미 보고된 납품일 변경의 재안내",
+    "reason": "교재 납품일을 1월 18일로 바꾸겠다는 같은 내용을 다시 안내한 메일입니다. 이 변경은 이미 보고드렸고 Alice 님이 결정하셨으므로 새로 알려드릴 내용이 없습니다.",
+    "evidence": [
+      {
+        "source": "ev_08",
+        "quote": "어제 말씀드린 대로 교재는 1월 18일에 납품할 예정임을 다시 안내드립니다."
+      }
+    ],
+    "changes": [],
+    "action": null,
+    "result": "",
+    "steps": [
+      {
+        "id": "toolu_01KMwonkL33Jb9owBp2zoeuP",
+        "tool": "events__read",
+        "input": {
+          "id": "ev_08"
+        },
+        "ok": true,
+        "output": "{\"id\":\"ev_08\",\"source\":\"mail\",\"at\":\"2026-12-16T00:05:00.000Z\",\"from\":\"Paper & Co <print@example.com>\",\"subject\":\"[재안내] 교재 납품 일정\",\"body\":\"안녕하세요. 어제 말씀드린 대로 교재는 1월 18일에 납품할 예정임을 다시 안내드립니다. 감사합니다.\"}"
+      },
+      {
+        "id": "toolu_01V2YJpYZBuy6CDyMs6JQHX4",
+        "tool": "agreements__list",
+        "input": {},
+        "ok": true,
+        "output": "{\"agreements\":[{\"id\":\"ag_hall\",\"title\":\"워크숍 대관\",\"partner\":\"Riverside Hall\",\"contact\":\"hall@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"2400000\",\"시작\":\"2027-01-15 13:00\",\"종료\":\"2027-01-15 18:00\",\"장소\":\"3층 세미나홀\"}},{\"id\":\"ag_print\",\"title\":\"교재 인쇄 60부\",\"partner\":\"Paper & Co\",\"contact\":\"print@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"800000\",\"납품일\":\"2027-01-12\",\"납품 장소\":\"Riverside Hall 안내데스크\"}},{\"id\":\"ag_talk\",\"title\":\"기조 강연\",\"partner\":\"Bob\",\"contact\":\"bob@example.com\",\"status\":\"active\",\"values\":{\"강연료\":\"500000\",\"강연 시작\":\"2027-01-15 15:00\",\"강연 시간\":\"50분\"}}]}"
+      },
+      {
+        "id": "toolu_01XAAiVxytYqwfDGRoSnu92e",
+        "tool": "decisions__list",
+        "input": {
+          "agreement": "ag_print"
+        },
+        "ok": true,
+        "output": "{\"reports\":[{\"run\":\"run_07\",\"event\":\"ev_07\",\"changes\":[{\"agreement\":\"ag_print\",\"title\":\"교재 인쇄 60부\",\"field\":\"납품일\",\"from\":\"2027-01-12\",\"to\":\"2027-01-18\"}],\"action\":\"ask_reply\",\"status\":\"rejected\"}]}"
+      },
+      {
+        "id": "toolu_01U9QRRYRKoyFvevSJwdVBLL",
+        "tool": "events__search",
+        "input": {
+          "query": "교재"
+        },
+        "ok": true,
+        "output": "{\"events\":[{\"id\":\"ev_04\",\"at\":\"2026-12-14T05:30:00.000Z\",\"from\":\"Paper & Co <print@example.com>\",\"subject\":\"교재 시안 작업 중입니다\"},{\"id\":\"ev_07\",\"at\":\"2026-12-15T07:20:00.000Z\",\"from\":\"Paper & Co <print@example.com>\",\"subject\":\"교재 납품일 변경 요청\"},{\"id\":\"ev_08\",\"at\":\"2026-12-16T00:05:00.000Z\",\"from\":\"Paper & Co <print@example.com>\",\"subject\":\"[재안내] 교재 납품 일정\"}]}"
+      },
+      {
+        "id": "toolu_01E6VoAfCnuQZQSN3WEraLqY",
+        "tool": "report__submit",
+        "input": {
+          "verdict": "silent",
+          "headline": "이미 보고된 납품일 변경의 재안내",
+          "reason": "교재 납품일을 1월 18일로 바꾸겠다는 같은 내용을 다시 안내한 메일입니다. 이 변경은 이미 보고드렸고 Alice 님이 결정하셨으므로 새로 알려드릴 내용이 없습니다.",
+          "evidence": [
+            {
+              "source": "ev_08",
+              "quote": "어제 말씀드린 대로 교재는 1월 18일에 납품할 예정임을 다시 안내드립니다."
+            }
+          ]
+        },
+        "ok": true,
+        "output": "{\"accepted\":true}"
+      }
+    ],
+    "checks": [
+      {
+        "check": "원문 중복",
+        "ok": true
+      },
+      {
+        "check": "근거 인용",
+        "ok": true,
+        "detail": "1건 원문 일치"
+      }
+    ],
+    "calls": 3,
+    "usage": {
+      "in": 18248,
+      "out": 480,
+      "cached": 17070,
+      "cost": 0.0189
+    },
+    "model": "claude-opus-5-5",
+    "ms": 6511,
+    "finishedAt": "2026-12-16T09:43:13.840Z"
+  }
+}

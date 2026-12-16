@@ -1,0 +1,245 @@
+{
+  "scenario": "a",
+  "label": "행사 뒤로 밀린 납품일",
+  "expected": "act",
+  "profile": {
+    "approvalLimit": 3000000
+  },
+  "event": {
+    "id": "ev_07",
+    "source": "mail",
+    "at": "2026-12-15T07:20:00.000Z",
+    "from": "Paper & Co <print@example.com>",
+    "subject": "교재 납품일 변경 요청",
+    "body": "안녕하세요, Paper & Co 입니다.\n용지 입고가 늦어져 교재 60부 납품을 1월 12일에서 1월 18일로 변경해야 할 것 같습니다. 금액과 납품 장소는 같습니다.\n양해 부탁드립니다.",
+    "hash": "1d0beaa9ec278ea86a714631b58da80609497d565ea3ddf9ec2435098d0a9ce2"
+  },
+  "run": {
+    "id": "run_07",
+    "event": "ev_07",
+    "at": "2026-12-16T09:42:44.461Z",
+    "status": "done",
+    "verdict": "act",
+    "headline": "교재 납품 1/12→1/18, 워크숍 이후 도착",
+    "reason": "교재 납품일이 1월 18일로 바뀌면 1월 15일 워크숍이 끝난 뒤에 교재가 도착합니다. 그래서 1월 14일까지 납품할 방법을 요청하는 답장을 준비했습니다.",
+    "evidence": [
+      {
+        "source": "ev_07",
+        "quote": "교재 60부 납품을 1월 12일에서 1월 18일로 변경해야 할 것 같습니다"
+      },
+      {
+        "source": "ag_print",
+        "quote": "2027-01-12"
+      },
+      {
+        "source": "ag_hall",
+        "quote": "2027-01-15 13:00"
+      }
+    ],
+    "changes": [
+      {
+        "agreement": "ag_print",
+        "title": "교재 인쇄 60부",
+        "field": "납품일",
+        "from": "2027-01-12",
+        "to": "2027-01-18"
+      }
+    ],
+    "action": {
+      "kind": "ask_reply",
+      "label": "확인 · 대안 요청 회신",
+      "to": "print@example.com",
+      "subject": "Re: 교재 납품일 변경 요청",
+      "body": "안녕하세요, Paper & Co 담당자님.\n\n알려 주셔서 감사합니다. 다만 워크숍이 1월 15일이라 1월 18일에 납품되면 교재를 사용할 수 없습니다.\n늦어도 1월 14일까지 Riverside Hall 안내데스크로 납품해 주실 방법이 있을지 여쭙니다. 다른 용지로 바꾸거나 일부 수량을 먼저 납품하는 방법도 괜찮습니다.\n가능한 방안과 일정을 알려 주시면 감사하겠습니다.\n\nAlice 드림",
+      "status": "rejected",
+      "decidedAt": "2026-12-16T09:43:07.315Z"
+    },
+    "result": "## 교재 납품일 변경 요청 (Paper & Co)\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 교재 60부 납품일 | 2027-01-12 | 2027-01-18 | 6일 늦어짐 |\n| 금액 | 800,000원 | 800,000원 | 변동 없음 |\n| 납품 장소 | Riverside Hall 안내데스크 | 같음 | 변동 없음 |\n\n### 영향\n- 워크숍(Riverside Hall 3층 세미나홀)은 2027-01-15 13:00~18:00입니다. 1월 18일에 납품되면 워크숍이 끝난 뒤에 교재가 도착합니다.\n- 1월 15일 15:00 Bob 기조 강연 때도 교재를 쓸 수 없습니다.\n\n### 제안\n- 이 변경은 받아들이지 말고, Paper & Co에 1월 14일까지 납품할 방법을 요청하는 것을 권합니다(예: 다른 용지로 대체, 일부 수량 먼저 납품).\n- 1월 15일 워크숍을 예정대로 여는 것이 목표인데, 교재 없이 진행하게 될 위험이 있기 때문입니다.\n",
+    "steps": [
+      {
+        "id": "toolu_01N955gr6X8wETnGbpptKy2t",
+        "tool": "events__read",
+        "input": {
+          "id": "ev_07"
+        },
+        "ok": true,
+        "output": "{\"id\":\"ev_07\",\"source\":\"mail\",\"at\":\"2026-12-15T07:20:00.000Z\",\"from\":\"Paper & Co <print@example.com>\",\"subject\":\"교재 납품일 변경 요청\",\"body\":\"안녕하세요, Paper & Co 입니다.\\n용지 입고가 늦어져 교재 60부 납품을 1월 12일에서 1월 18일로 변경해야 할 것 같습니다. 금액과 납품 장소는 같습니다.\\n양해 부탁드립니다.\"}"
+      },
+      {
+        "id": "toolu_01QRik9N5ZidNWm2h8FnT9rH",
+        "tool": "agreements__list",
+        "input": {},
+        "ok": true,
+        "output": "{\"agreements\":[{\"id\":\"ag_hall\",\"title\":\"워크숍 대관\",\"partner\":\"Riverside Hall\",\"contact\":\"hall@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"2400000\",\"시작\":\"2027-01-15 13:00\",\"종료\":\"2027-01-15 18:00\",\"장소\":\"3층 세미나홀\"}},{\"id\":\"ag_print\",\"title\":\"교재 인쇄 60부\",\"partner\":\"Paper & Co\",\"contact\":\"print@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"800000\",\"납품일\":\"2027-01-12\",\"납품 장소\":\"Riverside Hall 안내데스크\"}},{\"id\":\"ag_talk\",\"title\":\"기조 강연\",\"partner\":\"Bob\",\"contact\":\"bob@example.com\",\"status\":\"active\",\"values\":{\"강연료\":\"500000\",\"강연 시작\":\"2027-01-15 15:00\",\"강연 시간\":\"50분\"}}]}"
+      },
+      {
+        "id": "toolu_01Xn43TPmUXxrtg3jJPwrhvu",
+        "tool": "decisions__list",
+        "input": {
+          "agreement": "ag_print"
+        },
+        "ok": true,
+        "output": "{\"reports\":[]}"
+      },
+      {
+        "id": "toolu_01NQv699Cz4Lc9XKZDEWvpwm",
+        "tool": "agreements__get",
+        "input": {
+          "id": "ag_print"
+        },
+        "ok": true,
+        "output": "{\"id\":\"ag_print\",\"title\":\"교재 인쇄 60부\",\"partner\":\"Paper & Co\",\"contact\":\"print@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"800000\",\"납품일\":\"2027-01-12\",\"납품 장소\":\"Riverside Hall 안내데스크\"},\"history\":[]}"
+      },
+      {
+        "id": "toolu_01VSc2SRN9XSfmMXyMWRemBu",
+        "tool": "write_file",
+        "input": {
+          "file_path": "/result.md",
+          "content": "## 교재 납품일 변경 요청 (Paper & Co)\n\n| 항목 | 기존 | 변경 | 차이 |\n|---|---|---|---|\n| 교재 60부 납품일 | 2027-01-12 | 2027-01-18 | 6일 늦어짐 |\n| 금액 | 800,000원 | 800,000원 | 변동 없음 |\n| 납품 장소 | Riverside Hall 안내데스크 | 같음 | 변동 없음 |\n\n### 영향\n- 워크숍(Riverside Hall 3층 세미나홀)은 2027-01-15 13:00~18:00입니다. 1월 18일에 납품되면 워크숍이 끝난 뒤에 교재가 도착합니다.\n- 1월 15일 15:00 Bob 기조 강연 때도 교재를 쓸 수 없습니다.\n\n### 제안\n- 이 변경은 받아들이지 말고, Paper & Co에 1월 14일까지 납품할 방법을 요청하는 것을 권합니다(예: 다른 용지로 대체, 일부 수량 먼저 납품).\n- 1월 15일 워크숍을 예정대로 여는 것이 목표인데, 교재 없이 진행하게 될 위험이 있기 때문입니다.\n"
+        },
+        "ok": true,
+        "output": "Successfully wrote to '/result.md'"
+      },
+      {
+        "id": "toolu_018M3L1oKLH85kowYLBbeYnP",
+        "tool": "report__submit",
+        "input": {
+          "verdict": "act",
+          "headline": "교재 납품 1/12→1/18, 워크숍 이후 도착",
+          "reason": "교재 납품일이 1월 18일로 바뀌면 1월 15일 워크숍이 끝난 뒤에 교재가 도착합니다. 그래서 1월 14일까지 납품할 방법을 요청하는 답장을 준비했습니다.",
+          "evidence": [
+            {
+              "source": "ev_07",
+              "quote": "교재 60부 납품을 1월 12일에서 1월 18일로 변경해야 할 것 같습니다"
+            },
+            {
+              "source": "ag_print",
+              "quote": "2027-01-12"
+            },
+            {
+              "source": "ag_hall",
+              "quote": "2027-01-15 13:00"
+            }
+          ],
+          "changes": [
+            {
+              "agreement": "ag_print",
+              "field": "납품일",
+              "to": "2027-01-18"
+            }
+          ],
+          "action": {
+            "kind": "ask_reply",
+            "to": "print@example.com",
+            "subject": "Re: 교재 납품일 변경 요청",
+            "body": "안녕하세요, Paper & Co 담당자님.\n\n알려 주셔서 감사합니다. 다만 워크숍이 1월 15일이라 1월 18일에 납품되면 교재를 사용할 수 없습니다.\n늦어도 1월 14일까지 Riverside Hall 안내데스크로 납품해 주실 방법이 있을지 여쭙니다. 다른 용지로 바꾸거나 일부 수량을 먼저 납품하는 방법도 괜찮습니다.\n가능한 방안과 일정을 알려 주시면 감사하겠습니다.\n\nAlice 드림"
+          }
+        },
+        "ok": false,
+        "output": "{\"accepted\":false,\"why\":\"write the deliverable to /result.md with write_file first, then submit in a separate step\"}"
+      },
+      {
+        "id": "toolu_01XzgkjHym9enU88pz12CxUv",
+        "tool": "report__submit",
+        "input": {
+          "verdict": "act",
+          "headline": "교재 납품 1/12→1/18, 워크숍 이후 도착",
+          "reason": "교재 납품일이 1월 18일로 바뀌면 1월 15일 워크숍이 끝난 뒤에 교재가 도착합니다. 그래서 1월 14일까지 납품할 방법을 요청하는 답장을 준비했습니다.",
+          "evidence": [
+            {
+              "source": "ev_07",
+              "quote": "교재 60부 납품을 1월 12일에서 1월 18일로 변경해야 할 것 같습니다"
+            },
+            {
+              "source": "ag_print",
+              "quote": "2027-01-12"
+            },
+            {
+              "source": "ag_hall",
+              "quote": "2027-01-15 13:00"
+            }
+          ],
+          "changes": [
+            {
+              "agreement": "ag_print",
+              "field": "납품일",
+              "to": "2027-01-18"
+            }
+          ],
+          "action": {
+            "kind": "ask_reply",
+            "to": "print@example.com",
+            "subject": "Re: 교재 납품일 변경 요청",
+            "body": "안녕하세요, Paper & Co 담당자님.\n\n알려 주셔서 감사합니다. 다만 워크숍이 1월 15일이라 1월 18일에 납품되면 교재를 사용할 수 없습니다.\n늦어도 1월 14일까지 Riverside Hall 안내데스크로 납품해 주실 방법이 있을지 여쭙니다. 다른 용지로 바꾸거나 일부 수량을 먼저 납품하는 방법도 괜찮습니다.\n가능한 방안과 일정을 알려 주시면 감사하겠습니다.\n\nAlice 드림"
+          }
+        },
+        "ok": true,
+        "output": "{\"accepted\":true}"
+      }
+    ],
+    "checks": [
+      {
+        "check": "원문 중복",
+        "ok": true
+      },
+      {
+        "check": "근거 인용",
+        "ok": true,
+        "detail": "3건 원문 일치"
+      },
+      {
+        "check": "대장 대조",
+        "ok": true,
+        "detail": "납품일: 2027-01-12 → 2027-01-18"
+      },
+      {
+        "check": "중복 알림",
+        "ok": true
+      },
+      {
+        "check": "결재 한도",
+        "ok": true,
+        "detail": "한도 3,000,000 · 이내"
+      },
+      {
+        "check": "결과물",
+        "ok": false,
+        "detail": "write the deliverable to /result.md with write_file first, then submit in a separate step"
+      },
+      {
+        "check": "근거 인용",
+        "ok": true,
+        "detail": "3건 원문 일치"
+      },
+      {
+        "check": "대장 대조",
+        "ok": true,
+        "detail": "납품일: 2027-01-12 → 2027-01-18"
+      },
+      {
+        "check": "중복 알림",
+        "ok": true
+      },
+      {
+        "check": "결재 한도",
+        "ok": true,
+        "detail": "한도 3,000,000 · 이내"
+      },
+      {
+        "check": "결과물",
+        "ok": true,
+        "detail": "/result.md"
+      }
+    ],
+    "calls": 4,
+    "usage": {
+      "in": 26518,
+      "out": 2694,
+      "cached": 23534,
+      "cost": 0.0735
+    },
+    "model": "claude-opus-5-5",
+    "ms": 22852,
+    "finishedAt": "2026-12-16T09:43:07.314Z"
+  }
+}

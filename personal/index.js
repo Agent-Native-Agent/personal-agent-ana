@@ -9,6 +9,8 @@ const { createStore } = require('./store');
 const { createConnectors } = require('./connectors');
 const { createEngine } = require('./engine');
 const { createBrief } = require('./brief');
+const { createWatch, createScenario, recordedProvider } = require('./watch');
+const { createSubmissions } = require('./submissions');
 const { instructions } = require('./instructions');
 const { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, MODELS, EFFORTS } = require('./provider');
 
@@ -49,6 +51,24 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
 
   const engine = createEngine({ store, connectors, getProvider, instructions, emit });
   const brief = createBrief({ store, connectors, getProvider, emit }); brief.start();
+  // 변경 감시: 내 데이터(watch/)와 예제 재생(watch-demo/ — 기록된 모델 응답만 쓰고 내 데이터와 섞이지 않는다)
+  const watch = createWatch({ dir: path.join(store.dir, 'watch'), store, getProvider, emit, connectors }); watch.start();
+  const submissions = createSubmissions({ root });
+  let demo = null;
+  function demoSpace(variant) {
+    if (demo && !variant) return demo;
+    const src = submissions.scenario(); if (!src) return null;
+    const tape = recordedProvider(src.tapes), w = demo ? demo.watch : createWatch({ dir: path.join(store.dir, 'watch-demo'), store, getProvider: () => demo.tape, emit });
+    const want = variant && src.scenario.variants[variant] ? variant : 'a';
+    const play = createScenario({ watch: w, scenario: src.scenario, variant: want });
+    demo = { watch: w, tape, play, title: want === 'a' ? src.scenario.title : src.scenario.variants[want].title };
+    return demo;
+  }
+  const watchView = (space) => {
+    if (space !== 'demo') return { space: 'mine', ...watch.view() };
+    const d = demoSpace(); if (!d) return null;
+    return { space: 'demo', ...d.watch.view(), inbox: '', demo: { title: d.title, variant: d.play.variant, position: d.play.position(), steps: d.play.steps.map((x) => ({ label: x.label, decide: x.decide || '' })) } };
+  };
 
   // ---- 주인 확인 ----
   // 신원 헤더가 있는 배포: PERSONAL_OWNER 와 같은 계정만. 정해 두지 않았으면 처음 들어온 계정이 주인이 된다(owner.json).
@@ -165,7 +185,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     if (!enabled) return sendJson(res, 404, { error: 'personal agent is off (PERSONAL_ENABLED=0)' }), true;
     const own = ownerCheck(req);
     if (!own.ok) return sendJson(res, own.code, { error: own.error }), true;
-    const rest = p.slice('/api/personal/'.length).split('/').filter(Boolean), [a, b, c] = rest, method = req.method;
+    const rest = p.slice('/api/personal/'.length).split('/').filter(Boolean), [a, b, c, d] = rest, method = req.method;
     const json = (code, obj) => (sendJson(res, code, obj), true);
     let body = null;
     if (method === 'POST' || method === 'DELETE') {
@@ -207,6 +227,36 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       return json(200, { ok: true, model: modelState() });
     }
     if (a === 'setup' && method === 'DELETE') { const k = store.secrets().keys; store.saveSecrets(k ? { keys: k } : {}); provider = null; return json(200, { ok: true, model: modelState() }); }
+
+    // Submissions 탭: 출품 목록과 문서
+    if (a === 'submissions' && method === 'GET') {
+      if (!b) return json(200, { submissions: submissions.list() });
+      if (c === 'file' && submissions.serve(req, res, b, rest.slice(3).join('/'))) return true;
+      return json(404, { error: 'not found' });
+    }
+
+    // 변경 감시
+    if (a === 'watch') {
+      const fail = (e) => { if (e && e.userFacing) return json(e.code || 400, { error: e.message }); throw e; };
+      if (!b && method === 'GET') { const v = watchView(url.searchParams.get('space')); return v ? json(200, v) : json(404, { error: '예제 시나리오가 없습니다.' }); }
+      try {
+        if (b === 'demo' && method === 'POST') {
+          const cur = demoSpace(); if (!cur) return json(404, { error: '예제 시나리오가 없습니다.' });
+          if (cur.watch.busy()) return json(409, { error: '앞의 이벤트를 판단하는 중입니다.' });
+          if (c === 'reset') demoSpace(body.variant === 'b' ? 'b' : 'a');
+          else if (c === 'next') cur.play.next();
+          else return json(404, { error: 'not found' });
+          return json(200, watchView('demo'));
+        }
+        if (b === 'events' && method === 'POST') { watch.receive(body); return json(202, watchView()); }
+        if (b === 'profile' && method === 'POST') { watch.setProfile(body); return json(200, watchView()); }
+        if (b === 'gmail' && method === 'POST') { watch.setGmail(body.on === true); return json(200, watchView()); }
+        if (b === 'agreements' && !c && method === 'POST') { watch.saveAgreement(body); return json(200, watchView()); }
+        if (b === 'agreements' && c && method === 'DELETE') return watch.removeAgreement(c) ? json(200, watchView()) : json(404, { error: 'not found' });
+        if (b === 'runs' && c && ['approve', 'reject'].includes(d) && method === 'POST') { watch.decide(c, d === 'approve'); return json(200, watchView()); }
+      } catch (e) { return fail(e); }
+      return json(404, { error: 'not found' });
+    }
 
     // Design 탭: 구조 설계 문서와 그림. 문서는 저장소의 docs/personal-agent/DESIGN.md, 그림은 design/<이름>(.dark).svg
     if (a === 'design' && !b && method === 'GET') {
@@ -291,7 +341,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         add(byModel.get(r.model) || byModel.set(r.model, zero()).get(r.model), r);
         add(bySession.get(r.session) || bySession.set(r.session, zero()).get(r.session), r);
       }
-      const title = (id) => { const x = store.load(id); return x ? x.title : '(지운 세션)'; };
+      const title = (id) => { if (id === 'watch') return '변경 감시'; const x = store.load(id); return x ? x.title : '(지운 세션)'; };
       const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
       const month = store.usage(m0.getTime()).reduce((t, r) => add(t, r), zero());
       return json(200, { days, total, today, month: { cost: month.cost, calls: month.calls, budgetUsd: store.settings().budgetUsd || 0 },
@@ -403,7 +453,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     return json(404, { error: 'not found' });
   }
 
-  return { handle, engine, store, connectors, brief, close: () => { clearInterval(beat); brief.stop(); engine.stopAll(); for (const res of clients) { try { res.end(); } catch {} } } };
+  return { handle, engine, store, connectors, brief, watch, close: () => { clearInterval(beat); brief.stop(); watch.close(); if (demo) demo.watch.close(); engine.stopAll(); for (const res of clients) { try { res.end(); } catch {} } } };
 }
 
 module.exports = { createPersonalApi };

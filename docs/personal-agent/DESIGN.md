@@ -1,6 +1,6 @@
 # personal-agent-ana — Design (구조 설계)
 
-> 버전 0.5 · 2026-12-12 · 대상: 현재 코드에 적용된 구조만 · 요구사항은 PRD
+> 버전 0.6 · 2026-12-16 · 대상: 현재 코드에 적용된 구조만 · 요구사항은 PRD
 > 갱신 규칙: 구조 변경 시 같은 커밋에서 문서 · 그림 동시 수정 (`design/diagrams.js` → `scripts/design-render.sh`)
 
 ## 1. 전체 구조
@@ -188,6 +188,7 @@
 | `usage.jsonl` | 호출별 토큰 수 (본문 미기록) |
 | `attachments/` | 첨부 파일 |
 | `brief.json` · `brief-feedback.json` | 아침 브리핑 카드 · 반응 |
+| `watch/` · `watch-demo/` | 변경 감시 기준 · 대장 · 이벤트 원문 · 판단 기록 · 발신문 / 예제 재생용 |
 | `deleted.json` | 최근 삭제 세션 이름 |
 
 - 파일 권한 600 · 쓰기 = 임시 파일 후 교체
@@ -314,6 +315,31 @@
 - 날짜별 막대 차트 · 모델별 · 세션별 표
 - 기록 단위: 모델 호출 1회 = 1행 (토큰 수만 · 본문 미기록)
 
+### 8.8 변경 감시
+
+- 위치: Work 탭 세션 목록 위 고정 항목
+- 목적: 합의한 금액 · 날짜 · 장소가 바뀐 이벤트에만 개입, 나머지는 이유를 기록하고 침묵
+
+| 단계 | 처리 | 모델 호출 |
+|---|---|---|
+| 이벤트 수신 | inbox 폴더(5초) · 직접 입력 · 예제 재생 · Gmail(선택, 5분) | 없음 |
+| 사전 차단 | 원문 해시가 같으면 침묵 | 없음 |
+| 판단 | DeepAgents — 원문 · 합의 대장 · 지난 결정 조회, `/result.md` 작성, `report__submit` | 최대 14회 |
+| 서버 검증 | 근거 인용 · 대장 대조 · 중복 알림 · 결재 한도 · 결과물. 세 번 반려 시 보류 | 없음 |
+| 사용자 결정 | 승인 시 outbox 저장, 변경 수락이면 대장 수정. 거절한 변경은 다시 알리지 않음 | 없음 |
+
+- 판단 종류: 제안 · 침묵 · 보류 · 철회
+- 예제 재생: 기록된 모델 응답 사용, 내 데이터와 분리(`watch-demo/`), 과금 없음
+- 실제 메일 발송 없음 — 승인한 글은 파일로 저장
+
+{{shot:watch}}
+
+### 8.9 Submissions
+
+- 위치: Work 다음 탭
+- 내용: 출품별 제출 요건 · 심사 기준별 근거 · 설명서 · 영상 · 실행 기록 · 한계
+- 자료: `submissions/<id>/submission.json` 이 목록. 여기에 적힌 문서와 `records/` 만 화면에 제공
+
 ## 9. 코드 구조
 
 | 파일 | 역할 |
@@ -328,6 +354,8 @@
 | `connectors/_google/api.js` | Google API 호출 공통부 |
 | `personal/connectors.js` | 커넥터 로더 · 도구 목록 · 활성화 관리 · 시크릿 전달 |
 | `personal/brief.js` | 아침 브리핑 |
+| `personal/watch.js` | 변경 감시 — 이벤트 수신 · DeepAgents 판단 · 서버 검증 · 결정 |
+| `personal/submissions.js` | 출품 자료 목록 · 파일 제공 |
 | `personal/store.js` | 데이터 폴더 읽기 · 쓰기 |
 | `connectors/<id>/connector.js` | 커넥터 선언 |
 | `personal/personal.test.cjs` | 테스트 |

@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   // System 탭의 Settings · Usage 갈래와 Design 탭(따로 떨어진 파일)
-  for (const f of ['system.js', 'design.js']) document.head.appendChild(Object.assign(document.createElement('script'), { src: `/personal/ui/${f}`, defer: true }));
+  for (const f of ['system.js', 'design.js', 'watch.js', 'submissions.js']) document.head.appendChild(Object.assign(document.createElement('script'), { src: `/personal/ui/${f}`, defer: true }));
   const root = document.getElementById('personalRoot');
   if (!root) return;
   const API = '/api/personal';
@@ -328,6 +328,7 @@
     const es = new EventSource(API + '/stream');
     es.onmessage = (m) => {
       let ev; try { ev = JSON.parse(m.data); } catch { return; }
+      if (ev.type === 'watch') { window.dispatchEvent(new Event('pa-watch')); return; }
       if (ev.type === 'delta' && ev.id === cur) { if (stream.mid !== ev.mid) stream = { mid: ev.mid, text: '', reacted: false }; stream.text += ev.text; renderMsgs(false); }
       else if (ev.type === 'delta-end' && ev.id === cur) { stream.done = true; }   // 굳은 답이 올 때까지 쓰던 줄을 그대로 둔다
       else if (ev.type === 'session' && ev.id === cur) {
