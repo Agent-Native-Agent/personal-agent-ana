@@ -4041,7 +4041,7 @@ function mdHtml(src) {
     if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
       flush();
       const list = (indent) => {
-        const ordered = /^\s*\d+[.)]/.test(lines[i]); let h = ordered ? '<ol>' : '<ul>';
+        const ordered = /^\s*\d+[.)]/.test(lines[i]); let h = ordered ? `<ol start="${parseInt(lines[i].trim(), 10)}">` : '<ul>';
         while (i < lines.length) {
           const mm = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
           if (!mm || mm[1].length < indent) break;

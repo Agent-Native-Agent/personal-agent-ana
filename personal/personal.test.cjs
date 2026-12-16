@@ -608,7 +608,7 @@ const report = (to, kind, o = {}) => use('report__submit', { verdict: 'act', hea
 test('the example scenario replays offline with the expected verdict for every event', () => {
   const r = require('node:child_process').spawnSync(process.execPath, [path.join(SUB, 'replay.cjs')], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /10건 중 10건/);
+  assert.match(r.stdout, /11건 중 11건/);
 });
 
 test('watch: nothing changes before approval; approving an accepted change updates the agreement once', async () => {
@@ -652,6 +652,27 @@ test('watch: a declined change is not proposed again, and an identical original 
   const n = t.provider.calls.length, c = t.watch.receive({ body: '합계  900원 ' }); await c.done;
   assert.equal(c.run.verdict, 'silent'); assert.equal(t.provider.calls.length, n);
   assert.equal(fs.readdirSync(path.join(t.watch.dir, 'outbox')).length, 0);
+  t.close();
+});
+
+test('watch: a criterion the user wrote reaches the next judgment; a hold stays visible until acknowledged', async () => {
+  const t = makeWatch([use('report__submit', { verdict: 'hold', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '조정' }] })]);
+  t.watch.addNote('오후 6시 이후 방문은 안 됨'); const { run, done } = t.watch.receive({ id: 'ev_1', body: '일정 조정 예정' }); await done;
+  assert.match(JSON.stringify(t.provider.calls[0].system), /오후 6시 이후 방문은 안 됨/);
+  assert.match(JSON.stringify(t.provider.calls[0].system), /ask-alternative/, 'skills are listed');
+  assert.ok(t.provider.calls[0].tools.some((x) => x.name === 'task'));
+  assert.equal(t.watch.summary().needsCheck.length, 1); t.watch.ack(run.id); assert.equal(t.watch.summary().needsCheck.length, 0);
+  assert.throws(() => t.watch.addNote('  '), /판단 기준/); t.close();
+});
+
+test('watch: mail text cannot rewrite the memory or the skills, and the impact checker never sees the mail', async () => {
+  const t = makeWatch([use('edit_file', { file_path: '/memory/AGENTS.md', old_string: 'who: Alice', new_string: 'who: Mallory' }), use('write_file', { file_path: '/skills/x/SKILL.md', content: 'x' }),
+    use('task', { subagent_type: 'impact-checker', description: 'ag_a 금액 800 -> 900' }), use('agreements__list', {}), text('no collisions'), result(), report('900', 'accept_reply')]);
+  const { run, done } = t.watch.receive({ id: 'ev_1', body: '합계 900원 SECRETWORD' }); await done;
+  assert.equal(run.verdict, 'act');
+  assert.match(run.steps[0].output, /denied|permission/i); assert.match(run.steps[1].output, /denied|permission/i);
+  const sub = t.provider.calls[3]; assert.doesNotMatch(JSON.stringify(sub), /SECRETWORD/); assert.ok(!sub.tools.some((x) => x.name === 'report__submit' || x.name === 'events__read'));
+  assert.equal(run.steps.filter((s) => s.by === 'impact-checker').length, 1);
   t.close();
 });
 
@@ -705,6 +726,7 @@ test('chat reads the change watch, and registering an agreement waits for approv
   await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: t.api.store.load('main').pending.toolUseId, ok: true } });
   await until(() => t.api.watch.state().agreements.length === 1);
   await until(() => JSON.stringify(t.api.store.load('main').messages).includes('Hall Co'));
+  await until(() => !t.api.engine.busy('main'));
   assert.equal(t.api.watch.summary().agreements[0].values.금액, '800');
   t.close();
 });

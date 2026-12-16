@@ -72,7 +72,7 @@ function mockProvider({ script } = {}) {
     id: 'mock', calls,
     async check() { return true; },
     async stream({ messages, tools, signal, onText, system }) {
-      calls.push({ messages: JSON.parse(JSON.stringify(messages)), tools });
+      calls.push({ system, messages: JSON.parse(JSON.stringify(messages)), tools });
       // 연습 모드의 아침 묶음: 받은 사실(세션·할 일)로 카드를 꾸민다
       if (!script && Array.isArray(system) && /morning brief/.test(system[0].text || '')) {
         let f = {}; try { f = JSON.parse(messages[0].content); } catch {}

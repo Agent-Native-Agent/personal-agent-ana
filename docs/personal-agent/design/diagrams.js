@@ -4,7 +4,7 @@
 const K = globalThis.DiagramKit || require(process.env.DIAGRAM_KIT || './diagram-kit.js');
 const { T, B, BB, P, C, F, N, D, DB, W, bx, bc, chipsC, R } = K;
 
-// 1. 전체 구조 — 사용자은 화면 하나에서 두 에이전트와 말한다
+// 1. 전체 구조 — 사용자는 화면 하나에서 두 에이전트와 말한다
 function overview() {
   K.setId('pa-ov'); let s = '', w = '';
   const me = bc(82, 270, 46); s += C(82, 270, 46, '사용자', '소유자 1명', 'o');
@@ -16,7 +16,7 @@ function overview() {
   s += BB(btn, { tone: 'o', title: 'ANA 채팅 버튼', fs: 15 });
   s += F(520, 64, 330, 406, '서버 — server.js (Node 단일 프로세스)', 'o');
   const pa = bx(540, 110, 290, 130), con = bx(540, 280, 290, 44), rt = bx(540, 348, 290, 102);
-  s += BB(pa, { tone: 'n', title: 'personal/ — 개인 에이전트', sub: 'DeepAgents 루프 · 세션 · 메모리\n사용량 · 예산 · 아침 브리핑', fs: 16 });
+  s += BB(pa, { tone: 'n', title: 'personal/ — 개인 에이전트', sub: 'DeepAgents 루프 · 세션 · 메모리\n아침 브리핑 · 변경 감시 · 예산', fs: 16 });
   s += BB(con, { tone: 's', title: 'connectors/ — 커넥터' });
   s += BB(rt, { tone: 's', title: 'ANA 런타임', sub: 'channel-core.js · dashboard-api.js\n탭 · tmux 채널' });
   const api = bc(1050, 128, 40); s += C(1050, 128, 40, 'Claude API', '상용 API', 'a');
@@ -34,7 +34,7 @@ function overview() {
   w += W(pa, 'b', con, 't', { k: 'c', t: '도구 실행', tx: 12, ty: 0, ta: 'start' });
   w += W(con, 'r', ext, 'l', { k: 'c' });
   w += W(rt, 'r', cc, 'l', { k: 'o', both: true, ka: 52 / 102, t: 'tmux 입력', tx: -30 });
-  return R('pa-ov', s + w, '사용자은 한 화면에서 개인 에이전트(Claude API)와 ANA 코딩 에이전트(tmux) 둘과 대화한다.');
+  return R('pa-ov', s + w, '사용자는 한 화면에서 개인 에이전트(Claude API)와 ANA 코딩 에이전트(tmux) 둘과 대화한다.');
 }
 
 // 2. 한 턴 — 말 한 마디가 답이 되기까지
@@ -125,7 +125,7 @@ function agent() {
   w += W(fr, 'r', sub, 'l', { k: 'c', ka: 62 / 420, t: '생성' });
   w += W(fr, 'r', data, 'l', { k: 'n', both: true, ka: 208 / 420, t: '읽기 · 쓰기' });
   w += W(low[2], 'r', api, 'l', { k: 'a', both: true, t: '모델 호출', tx: 10 });
-  return R('pa-agent', s + w, '에이전트 루프는 DeepAgents 가 돌린다. 시스템 프롬프트, 자체 도구, 계획과 가상 파일, 서브에이전트를 쓰며, 모든 모델 호출은 모델 어댑터을 지나 Claude API 로 간다. 쓰기는 사용자 승인을 거치고 긴 대화는 요약된다.');
+  return R('pa-agent', s + w, '에이전트 루프는 DeepAgents 가 돌린다. 시스템 프롬프트, 자체 도구, 계획과 가상 파일, 서브에이전트를 쓰며, 모든 모델 호출은 모델 어댑터를 지나 Claude API 로 간다. 쓰기는 사용자 승인을 거치고 긴 대화는 요약된다.');
 }
 
 module.exports = { overview, agent, turn, connectors, data };

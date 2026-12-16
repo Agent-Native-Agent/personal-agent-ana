@@ -1,0 +1,47 @@
+// 설명서의 구성도(한국어 · 영어). 다시 만들기: scripts/design-render.sh submissions/langchain-personal-agent-2026/build/diagrams.cjs submissions/langchain-personal-agent-2026/build/svg
+const K = globalThis.DiagramKit || require(process.env.DIAGRAM_KIT);
+const { BB, F, DB, W, bx, S } = K;
+const FS = { fs: 16, sfs: 13 };
+function system(id, t) {
+  K.setId(id); let s = '', w = '';
+  const me = bx(240, 12, 200, 50), web = bx(20, 100, 640, 120), srv = bx(20, 268, 860, 330);
+  s += BB(me, { tone: 'o', title: t.user, sub: t.userSub, ...FS });
+  s += F(web.x, web.y, web.w, web.h, t.web, 'c') + F(srv.x, srv.y, srv.w, srv.h, t.srv, 'o');
+  const cards = bx(40, 142, 180, 62), chat = bx(240, 142, 200, 62), pane = bx(460, 142, 180, 62), ev = bx(700, 100, 180, 120);
+  s += BB(cards, { tone: 's', title: t.cards, sub: t.cardsSub, ...FS }) + BB(chat, { tone: 's', title: t.chat, sub: t.chatSub, ...FS }) + BB(pane, { tone: 's', title: t.pane, sub: t.paneSub, ...FS }) + BB(ev, { tone: 'a', title: t.ev, sub: t.evSub, ...FS });
+  const brief = bx(40, 312, 180, 88), talk = bx(240, 312, 200, 88), watch = bx(540, 312, 320, 88);
+  s += BB(brief, { tone: 's', title: t.brief, sub: t.briefSub, ...FS }) + BB(talk, { tone: 'n', title: t.talk, sub: t.talkSub, ...FS }) + BB(watch, { tone: 'n', title: t.watch, sub: t.watchSub, ...FS });
+  const con = bx(40, 486, 260, 88), ad = bx(320, 486, 250, 88), ver = bx(590, 486, 270, 88);
+  s += BB(con, { tone: 's', title: t.con, sub: t.conSub, ...FS }) + BB(ad, { tone: 'a', title: t.ad, sub: t.adSub, ...FS }) + BB(ver, { tone: 'o', title: t.ver, sub: t.verSub, ...FS });
+  const ext = bx(40, 650, 260, 70), api = bx(320, 650, 250, 70), data = bx(590, 644, 270, 82);
+  s += BB(ext, { tone: 'm', title: t.ext, sub: t.extSub, ...FS }) + BB(api, { tone: 'a', title: 'Claude API', sub: t.apiSub, ...FS }) + DB(data.x, data.y, data.w, data.h, t.data, t.dataSub, 'm');
+  const at = (b, x) => (x - b.x) / b.w;
+  const down = (a, b, x, o) => W(a, 'b', b, 't', { ka: at(a, x), kb: at(b, x), ...o });
+  w += down(me, web, 340, { k: 'o', both: true });
+  w += down(cards, brief, 130, { k: 'c', both: true }) + down(chat, talk, 340, { k: 'c', both: true }) + down(pane, watch, 590, { k: 'o', both: true }) + down(ev, watch, 790, { k: 'a' });
+  w += W(talk, 'r', watch, 'l', { k: 'c', t: t.read });
+  w += down(brief, con, 130, { k: 'c' }) + down(talk, con, 270, { k: 'c', both: true }) + down(talk, ad, 380, { k: 'a', both: true }) + down(watch, ad, 555, { k: 'a', both: true }) + down(watch, ver, 725, { k: 'o', both: true, t: t.refuse, tx: 12, ty: 0, ta: 'start' });
+  w += down(con, ext, 170, { k: 'o', t: t.after, tx: 12, ty: 0, ta: 'start' }) + down(ad, api, 445, { k: 'a', both: true }) + down(ver, data, 725, { k: 'n', t: t.save, tx: 12, ty: 0, ta: 'start' });
+  return S(id, 900, 738, t.aria, s + w);
+}
+function flow(id, t) {
+  K.setId(id); let s = '', w = '';
+  const X = [10, 246, 482, 718], box = (i, y, h, tone, k) => { const b = bx(X[i], y, 172, h); s += BB(b, { tone, title: t[k], sub: t[`${k}Sub`], ...FS }); return b; };
+  const a = box(0, 20, 88, 'a', 'ev'), b = box(1, 20, 88, 's', 'gate'), c = box(2, 20, 88, 'n', 'judge'), d = box(3, 20, 88, 'o', 'ver');
+  const si = box(1, 168, 76, 'm', 'same'), tl = box(2, 168, 76, 's', 'tools'), vd = box(3, 168, 76, 's', 'kinds');
+  const me = box(3, 304, 128, 'o', 'user'), yes = box(2, 304, 58, 'g', 'yes'), no = box(2, 374, 58, 'm', 'no'), log = bx(X[0], 304, 408, 128);
+  s += DB(log.x, log.y, log.w - 40, log.h, t.log, t.logSub, 'm');
+  const lg = bx(log.x, log.y, log.w - 40, log.h);
+  w += W(a, 'r', b, 'l', { k: 'c' }) + W(b, 'r', c, 'l', { k: 'c' }) + W(c, 'r', d, 'l', { k: 'c', ka: 0.3, kb: 0.3 }) + W(d, 'l', c, 'r', { k: 'o', ka: 0.72, kb: 0.72 });
+  w += W(b, 'b', si, 't', { k: 'n', t: t.dup, tx: 12, ty: 0, ta: 'start' }) + W(c, 'b', tl, 't', { k: 'c', both: true }) + W(d, 'b', vd, 't', { k: 'c', t: t.pass, tx: 12, ty: 0, ta: 'start' });
+  w += W(vd, 'b', me, 't', { k: 'o', t: t.act, tx: 12, ty: 0, ta: 'start' });
+  w += W(me, 'l', yes, 'r', { k: 'g', ka: 29 / 128 }) + W(me, 'l', no, 'r', { k: 'n', ka: 99 / 128 }) + W(yes, 'l', lg, 'r', { k: 'n', kb: 29 / 128 }) + W(no, 'l', lg, 'r', { k: 'n', kb: 99 / 128 });
+  return S(id, 900, 446, t.aria, s + w);
+}
+const KO = { user: '사용자', userSub: '소유자 1명', web: '브라우저 — Work 화면', srv: '서버 — Node 단일 프로세스 (사용자 머신)', cards: '브리핑 카드', cardsSub: '오늘 챙길 것 3~5장', chat: '채팅 · 세션', chatSub: '계획 · 작업 파일 · 승인', pane: '변경 감시', paneSub: '제안 승인 · 거절', ev: '이벤트', evSub: 'inbox 폴더\n직접 입력\nGmail (선택)',
+  brief: '아침 브리핑', briefSub: '할 일 · 일정\n결정 대기 건', talk: '대화 에이전트', talkSub: 'Deep Agents\n계획 · 파일 · 서브에이전트', watch: '변경 감시 에이전트', watchSub: 'Deep Agents\n원문 · 합의 대장 · 지난 결정 비교', read: '조회 · 등록', con: '커넥터', conSub: '메모 · 파일 · 웹 · Gmail · Calendar\n쓰기 도구는 승인 카드', ad: '모델 어댑터', adSub: '예산 · 호출 수 상한\n사용량 기록', ver: '서버 검증', verSub: '근거 인용 · 값 · 중복\n결재 한도 · 결과물', refuse: '제출 · 반려', after: '승인 뒤 쓰기', save: '저장', ext: '외부 서비스', extSub: '메일 · 일정 · 웹', apiSub: 'Opus 5.5 · Haiku 5.5', data: '데이터 폴더', dataSub: '대장 · 판단 기록 · 세션', aria: '타이리 퍼스널 에이전트 시스템 구성도' };
+const EN = { user: 'User', userSub: 'one owner', web: 'Browser: Work screen', srv: 'Server: one Node process on the user’s machine', cards: 'Brief cards', cardsSub: '3 to 5 for today', chat: 'Chat, sessions', chatSub: 'plan, files, approval', pane: 'Change watch', paneSub: 'approve or decline', ev: 'Events', evSub: 'inbox folder\nmanual entry\nGmail (optional)',
+  brief: 'Morning brief', briefSub: 'to-dos, calendar\npending decisions', talk: 'Chat agent', talkSub: 'Deep Agents: plan,\nfiles, sub-agent', watch: 'Change-watch agent', watchSub: 'Deep Agents: compares original,\nagreements and past decisions', read: 'read, add', con: 'Connectors', conSub: 'notes, files, web, Gmail, Calendar\nwrites need approval', ad: 'Model adapter', adSub: 'budget, call limit\nusage log', ver: 'Server checks', verSub: 'quotes, values, duplicates\napproval limit, result file', refuse: 'submit, refuse', after: 'after approval', save: 'save', ext: 'Outside services', extSub: 'mail, calendar, web', apiSub: 'Opus 5.5, Haiku 5.5', data: 'Data folder', dataSub: 'agreements, runs, sessions', aria: 'System diagram of Tyri Personal Agent' };
+const FKO = { ev: '이벤트', evSub: '메일 · 메신저 · 일정\n문서', gate: '사전 차단', gateSub: '원문 해시 비교\n모델 호출 없음', judge: 'Deep Agents', judgeSub: '조회 · 비교 · 작성\n최대 14회 호출', ver: '서버 검증', verSub: '인용 · 값 · 중복\n한도 · 결과물', same: '침묵', sameSub: '이유만 기록', tools: '읽기 도구 5종', toolsSub: '원문 · 대장 · 이력\n발송 도구 없음', kinds: '판단 4종', kindsSub: '침묵 · 보류 · 철회\n제안', user: '사용자 결정', userSub: '변경표 확인\n보낼 글 확인\n승인 · 거절', yes: '승인', yesSub: '글 저장 · 대장 반영', no: '거절', noSub: '같은 변경 재알림 없음', log: '합의 대장 · 판단 기록 · 판단 기준', logSub: '다음 이벤트를 판단할 때 다시 조회', dup: '같은 원문', pass: '통과', act: '제안', aria: '이벤트 하나가 판단되고 결정되기까지의 흐름' };
+const FEN = { ev: 'Event', evSub: 'mail, messenger,\ncalendar, document', gate: 'Pre-check', gateSub: 'compares originals\nno model call', judge: 'Deep Agents', judgeSub: 'look up, compare,\nwrite (max 14 calls)', ver: 'Server checks', verSub: 'quotes, values, limit\nduplicates, result', same: 'Silent', sameSub: 'reason logged', tools: '5 read tools', toolsSub: 'original, agreements,\nhistory. No sending', kinds: '4 verdicts', kindsSub: 'silent, hold,\nwithdraw, act', user: 'User decides', userSub: 'change table\nready message\napprove or decline', yes: 'Approve', yesSub: 'save, update value', no: 'Decline', noSub: 'never proposed again', log: 'Agreements, run log, criteria', logSub: 'looked up again for the next event', dup: 'identical', pass: 'accepted', act: 'act', aria: 'How one event is judged and decided' };
+module.exports = { system: () => system('ty-sys', KO), systemEn: () => system('ty-sysen', EN), flow: () => flow('ty-flow', FKO), flowEn: () => flow('ty-flowen', FEN) };
