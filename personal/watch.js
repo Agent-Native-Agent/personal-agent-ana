@@ -295,8 +295,13 @@ function createWatch({ dir, store, getProvider, emit = () => {}, connectors = nu
 
   const view = () => ({ profile: st.profile, gmail: st.gmail, inbox: path.join(dir, 'inbox'), busy, agreements: st.agreements,
     runs: [...st.runs].reverse().slice(0, 100).map((r) => { const e = st.events.find((x) => x.id === r.event); return { ...r, source: e ? { source: e.source, from: e.from, subject: e.subject, at: e.at, body: e.body } : null }; }) });
+  // 채팅과 아침 브리핑이 읽는 요약(읽기 전용)
+  const summary = () => { const ev = (r) => st.events.find((e) => e.id === r.event) || {}; return {
+    agreements: st.agreements.map((a) => ({ title: a.title, partner: a.partner, status: a.status, values: a.facts })),
+    waiting: st.runs.filter((r) => r.action && r.action.status === 'pending').map((r) => ({ headline: r.headline, reason: r.reason, from: ev(r).from, changes: r.changes.map((c) => ({ agreement: c.title, field: c.field, from: c.from, to: c.to })), prepared: r.action.label, recipient: r.action.to })),
+    recent: st.runs.filter((r) => r.status === 'done').slice(-12).reverse().map((r) => ({ at: ev(r).at, from: ev(r).from, subject: ev(r).subject, verdict: r.verdict, reason: r.reason, decision: r.action ? r.action.status : '' })) }; };
   function reset(seed = {}) { if (busy) throw userError('판단이 끝난 뒤에 다시 시도해 주세요.', 409); st = { ...blank(), ...JSON.parse(JSON.stringify(seed)) }; st.agreements = st.agreements.map((a) => ({ status: 'active', history: [], ...a })); save(); }
-  return { view, receive, decide, setProfile, saveAgreement, removeAgreement, setGmail, scanInbox, scanGmail, start, close, reset, dir, busy: () => busy, state: () => st };
+  return { view, summary, receive, decide, setProfile, saveAgreement, removeAgreement, setGmail, scanInbox, scanGmail, start, close, reset, dir, busy: () => busy, state: () => st };
 }
 
 // 기록된 모델 응답을 순서대로 돌려주는 공급자 — 키 없이 같은 장면을 재현한다(도구 · 검증 · 승인은 실제 코드가 돈다).

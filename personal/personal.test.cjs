@@ -695,3 +695,16 @@ test('watch and submissions routes: demo data stays apart, only listed files are
   for (const bad of ['submission.json', '..%2f..%2fpackage.json', 'example/recordings.json']) assert.equal((await request(t.api, 'GET', `/api/personal/submissions/${s.id}/file/${bad}`)).code, 404);
   t.close();
 });
+
+test('chat reads the change watch, and registering an agreement waits for approval', async () => {
+  const t = make({ script: [use('watch__add_agreement', { title: 'Hall', partner: 'Hall Co', facts: [{ name: '금액', value: '800' }] }), use('watch__status', {}), text('ok')] });
+  await request(t.api, 'POST', '/api/personal/sessions/main/messages', { body: { text: '등록해 줘' } });
+  await until(() => t.api.store.load('main').pending);
+  assert.equal(t.api.watch.state().agreements.length, 0);
+  assert.match(t.api.store.load('main').pending.preview, /Hall Co[\s\S]*금액: 800/);
+  await request(t.api, 'POST', '/api/personal/sessions/main/approve', { body: { toolUseId: t.api.store.load('main').pending.toolUseId, ok: true } });
+  await until(() => t.api.watch.state().agreements.length === 1);
+  await until(() => JSON.stringify(t.api.store.load('main').messages).includes('Hall Co'));
+  assert.equal(t.api.watch.summary().agreements[0].values.금액, '800');
+  t.close();
+});

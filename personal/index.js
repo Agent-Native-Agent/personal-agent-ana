@@ -49,8 +49,8 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       workspaceId: sec.workspaceId || '', verified: sec.verified !== false, needs: sec.needs || '' };
   };
 
-  const engine = createEngine({ store, connectors, getProvider, instructions, emit });
-  const brief = createBrief({ store, connectors, getProvider, emit }); brief.start();
+  const engine = createEngine({ store, connectors, getProvider, instructions, emit, getWatch: () => watch });
+  const brief = createBrief({ store, connectors, getProvider, emit, getWatch: () => watch }); brief.start();
   // 변경 감시: 내 데이터(watch/)와 예제 재생(watch-demo/ — 기록된 모델 응답만 쓰고 내 데이터와 섞이지 않는다)
   const watch = createWatch({ dir: path.join(store.dir, 'watch'), store, getProvider, emit, connectors }); watch.start();
   const submissions = createSubmissions({ root });
@@ -90,7 +90,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
 
   // ---- 화면에 보낼 세션 모양: 모델과 주고받은 원본에서 말풍선·도구 표시만 뽑는다 ----
   const toolLabels = () => {
-    const map = { sessions__list: '세션 목록 보기', sessions__create: '새 세션 만들기', memory__save: '기억하기', memory__forget: '기억 지우기' };
+    const map = { sessions__list: '세션 목록 보기', sessions__create: '새 세션 만들기', memory__save: '기억하기', memory__forget: '기억 지우기', watch__status: '변경 감시 확인', watch__add_agreement: '합의 등록' };
     // DeepAgents 가 가져오는 도구: 계획 · 하위 에이전트 · 세션 안의 작업 파일
     Object.assign(map, { write_todos: '계획 세우기', task: '하위 에이전트에게 맡기기', ls: '작업 파일 · 목록', read_file: '작업 파일 · 읽기', write_file: '작업 파일 · 쓰기', edit_file: '작업 파일 · 고치기', delete: '작업 파일 · 지우기', glob: '작업 파일 · 찾기', grep: '작업 파일 · 검색' });
     for (const c of connectors.list()) for (const t of c.tools) map[`${c.id}__${t.name}`] = `${c.name} · ${t.name}`;
