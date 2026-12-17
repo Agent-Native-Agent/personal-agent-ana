@@ -19,7 +19,7 @@ function scripted(c) {
       use('report__submit', { verdict: c.verdict, headline: c.headline, reason: c.reason, evidence: c.evidence, changes, ...(a ? { action: { kind: a.kind, to: a.to, subject: a.subject, body: a.body } } : {}) })] }; } };
 }
 
-// 검토 단계를 채운 가짜 모델. 되물으면 같은 응답을 한 번 더 낸다
+// 검토 단계를 채운 가짜 모델. 검토 결과는 수락이면 충돌 없음, 대안 · 결재 요청이면 충돌 있음으로 고정한다. 되물으면 같은 응답을 한 번 더 낸다
 const SKILL = { accept_reply: 'accept-change', ask_reply: 'ask-alternative', approval_request: 'request-approval' };
 function filled(c) {
   let n = 0, i = 0, looked = false, tries = 0; const use = (name, input) => ({ type: 'tool_use', id: `f${++n}_${name}`, name, input }), a = c.action;
@@ -28,7 +28,7 @@ function filled(c) {
     () => [use('report__submit', { verdict: c.verdict, headline: c.headline, reason: c.reason, evidence: c.evidence, changes: c.changes.map((x) => ({ agreement: x.agreement, field: x.field, to: x.to })), action: { kind: a.kind, to: a.to, subject: a.subject, body: a.body } })]];
   return { recorded: true, setup: Infinity, stream: async ({ tools, messages }) => {
     const reply = (content) => ({ model: c.model, usage: {}, stop_reason: content[0].type === 'text' ? 'end_turn' : 'tool_use', content });
-    if (!tools.some((t) => t.name === 'report__submit')) { looked = !looked; return reply(looked ? [use('agreements__list', {})] : [{ type: 'text', text: 'CLEAR' }]); }
+    if (!tools.some((t) => t.name === 'report__submit')) { looked = !looked; return reply(looked ? [use('agreements__list', {})] : [use('impact_report', { collisions: a.kind === 'accept_reply' ? [] : [{ with: 'criterion', kind: 'criterion', detail: '시험용' }], tight: [], clear: [] })]); }
     if (i && /"(error|accepted":false)/.test(JSON.stringify(messages.at(-1)).replace(/\\/g, '')) && tries++ < 4) i--;
     return reply(plan[Math.min(i++, plan.length - 1)]()); } };
 }
@@ -68,7 +68,7 @@ const TAMPER = {
       b.n++; if (x.verdict === 'hold') b.held++; else if ((x.action.warnings || []).length) b.warned++; else console.log(`✗ 통과됨: ${name} ${f.slice(8, 12)} ${c.id}`);
     }
   }
-  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과(행동 ${skipped}건은 영향 검토 관련 검사 제외) · 한 번 되물은 건 ${asked}건\n검토 단계를 채우고 모든 검사를 켠 행동 제출문 ${full}건 중 ${fullPass}건 통과\n\n망가뜨린 제출문`);
+  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과(행동 ${skipped}건은 영향 검토 관련 검사 제외) · 한 번 되물은 건 ${asked}건\n시험 도구가 검토 단계를 채우고 모든 검사를 켠 행동 제출문 ${full}건 중 ${fullPass}건 통과\n\n망가뜨린 제출문`);
   for (const [k, b] of Object.entries(bad)) console.log(`  ${k}: ${b.n}건 중 차단 ${b.held} · 경고를 달아 표시 ${b.warned} · 그냥 통과 ${b.n - b.held - b.warned}`);
   const out = { at: new Date().toISOString(), total, pass, asked, checkNotApplied: skipped, withCheckSteps: { n: full, pass: fullPass }, tampered: bad };
   if (process.argv.includes('--save')) fs.writeFileSync(path.join(__dirname, 'recheck.json'), JSON.stringify(out, null, 1) + '\n');

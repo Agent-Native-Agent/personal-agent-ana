@@ -35,7 +35,7 @@
 | 모델 ⇄ 도구 반복 루프 | DeepAgents | 적용 | `engine.js` `turn()` → `agent.stream()` |
 | 계획 도구 `write_todos` | LangChain `todoListMiddleware` | 적용 | 세션별 보관 |
 | 가상 파일 `ls` · `read_file` · `write_file` · `edit_file` · `delete` · `glob` · `grep` | DeepAgents FilesystemMiddleware | 적용 | 가상 파일 — 세션 상태에만 저장, 실제 디스크 아님 |
-| 서브에이전트 `task` | DeepAgents SubAgentMiddleware | 적용 | 대화: 범용 1종 · 동일 도구. 변경 감시: `impact-checker` 1종만, 합의 대장 읽기 전용 |
+| 서브에이전트 `task` | DeepAgents SubAgentMiddleware | 적용 | 대화: 범용 1종 · 동일 도구. 변경 감시: `impact-checker` 1종만, 합의 대장 읽기 전용, 답은 `responseFormat`(충돌 · 여유 · 영향 없음) |
 | 대화 요약 | DeepAgents SummarizationMiddleware | 적용 | 약 17만 토큰 초과 시 앞부분 요약 · 최근 6개 유지 |
 | 미완료 도구 호출 정리 | DeepAgents patchToolCalls | 적용 | + 재시작 시 화면 기록 보정(`repair`) |
 | 대용량 입력 · 도구 결과 오프로드 | DeepAgents | 적용 | 매우 긴 메시지는 가상 파일로 옮기고 미리보기만 전달 |
@@ -329,7 +329,7 @@
 | 이벤트 수신 | inbox 폴더(5초) · 직접 입력 · 예제 재생 · Gmail(선택, 5분) | 없음 |
 | 사전 차단 | 원문 해시가 같으면 침묵 | 없음 |
 | 판단 | DeepAgents — 원문 · 합의 대장 · 지난 결정 조회, `/result.md` 작성, `report__submit` | 최대 20회 |
-| 서버 검증 | 근거 인용 · 대장 대조 · 원문 값 · 중복 알림 · 결재 한도 · 받는 사람 · 보낸 사람 · 보낼 글의 값 · 한도 노출 · 통화 · 결재 금액 · 충돌 확인 · 영향 검토와 작성 규칙의 순서 · 결과물 · 철회 권한. 세 번 반려 시 보류. 의심은 모아서 한 번 되묻고 횟수에서 제외. 이전 구성의 기록을 재생할 때는 순서 검사 적용 안 함 | 없음 |
+| 서버 검증 | 근거 인용 · 대장 대조 · 원문 값 · 중복 알림 · 결재 한도 · 받는 사람 · 보낸 사람 · 보낼 글의 값 · 한도 노출 · 통화 · 금액 단위 · 값의 모양 · 결재 금액 · 충돌 확인 · 영향 검토와 작성 규칙의 순서 · 결과물 · 철회 권한. 세 번 반려 시 보류. 의심은 모아서 한 번 되묻고 횟수에서 제외. 이전 구성의 기록을 재생할 때는 순서 검사 적용 안 함 | 없음 |
 | 사용자 결정 | 승인 시 outbox 저장, 변경 수락이면 대장 수정. 승인 전 글 수정 가능. 거절 · 답 대기 건은 미해결 변경에 표시 | 없음 |
 
 - 판단 종류: 제안 · 침묵 · 보류 · 철회

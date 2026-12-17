@@ -45,7 +45,7 @@ Team **타이리매니저** (Tyri Manager)
 |---|---|---|
 | memory | Goal, limit, tone and the user's own criteria in `/memory/AGENTS.md` | `personal/watch.js` |
 | skills | Rules for accepting, asking for an alternative and requesting approval. The matching one must be read after the impact check | `personal/skills/` |
-| subagents | `impact-checker` receives only agreement, field and new value and computes conflicts with other agreements. The server rewrites the request from the agreement list. All writing denied | `personal/watch.js` |
+| subagents | `impact-checker` receives only agreement, field and new value and computes conflicts with other agreements. The server rewrites the request from the agreement list. The answer comes back through `responseFormat` as lists of collisions, tight spots and unaffected items, which the server compares with the submission. All writing denied | `personal/watch.js` |
 | harness profile | Removes the default general-purpose sub-agent and unused file tools | `registerHarnessProfile` |
 | middleware | Rewrites the delegation, records the checked value and the order (check, rule, submit), logs every sub-agent call | `WatchGuard`, `WatchTrace` |
 | permissions | Writing is allowed only for `/result.md`, so text inside a mail cannot alter memory or skills | `personal/watch.js` |
@@ -120,12 +120,12 @@ Three people (work, daily life, study), 24 cases. The expected verdicts were com
 
 We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct.
 
-After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the impact-check rules** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read agreements, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model.
+After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the impact-check rules** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read agreements, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model. The check result is fixed too (no collision for acceptances, a collision for the rest), so this test only shows that correct proposals are not blocked.
 
 | Test | Cases | Result |
 |---|---|---|
 | Submissions of run2 and run3 | 48 | 48 pass, impact-check rules left out for the 24 "act" ones; 4 were questioned once, same verdict; 1 carries a warning because the reply offers a date found nowhere in the original |
-| "Act" submissions with the check steps filled in, every check on | 24 | 24 pass |
+| "Act" submissions with check steps supplied by the test tool, every check on | 24 | 24 pass |
 | Evidence quote not in the original | 24 | 24 blocked |
 | Recipient replaced by an unknown address | 24 | 24 blocked |
 | Value not in the original | 24 | 24 shown to the user with a warning |
