@@ -17,6 +17,12 @@ const { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, MODEL
 const STATIC = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp' };
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
+// 이 머신의 알림(화면이 닫혀 있어도 뜬다). 제목과 내용은 명령 문자열에 섞지 않고 인자로 넘긴다. 지원하지 않는 시스템이면 null
+function osNotify() {
+  const { execFile } = require('node:child_process'), cmd = { darwin: (t, b) => ['osascript', ['-e', 'on run argv', '-e', 'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'end run', t, b]], linux: (t, b) => ['notify-send', ['--', t, b]] }[process.platform];
+  return cmd ? (title, body) => { const [bin, args] = cmd(String(title).slice(0, 80), String(body).slice(0, 200)); execFile(bin, args, { timeout: 5000 }, () => {}); } : null;
+}
+
 function createPersonalApi({ core, root, dataDir, identify, identityHeader = '', ownerEnv = '', bind = '127.0.0.1', enabled = true,
   providerMode = '', providerFactory, extraConnectors }) {
   const { sendJson, jsonBody, csrfOk } = core;
@@ -52,7 +58,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
   const engine = createEngine({ store, connectors, getProvider, instructions, emit, getWatch: () => watch });
   const brief = createBrief({ store, connectors, getProvider, emit, getWatch: () => watch }); brief.start();
   // 변경 감시: 내 데이터(watch/)와 예제 재생(watch-demo/ — 기록된 모델 응답만 쓰고 내 데이터와 섞이지 않는다)
-  const watch = createWatch({ dir: path.join(store.dir, 'watch'), store, getProvider, emit, connectors }); watch.start();
+  const watch = createWatch({ dir: path.join(store.dir, 'watch'), store, getProvider, emit, connectors, notify: osNotify() }); watch.start();
   const submissions = createSubmissions({ root });
   let demo = null;
   function demoSpace(variant) {
@@ -250,6 +256,8 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         }
         if (b === 'events' && method === 'POST') { watch.receive(body); return json(202, watchView()); }
         if (b === 'profile' && method === 'POST') { watch.setProfile(body); return json(200, watchView()); }
+        if (b === 'notify' && method === 'POST') { watch.setNotify(body.on === true); return json(200, watchView()); }
+        if (b === 'runs' && c && d === 'draft' && method === 'POST') { await watch.mailDraft(c); return json(200, watchView()); }
         if (b === 'gmail' && method === 'POST') { watch.setGmail(body.on === true); return json(200, watchView()); }
         if (b === 'agreements' && !c && method === 'POST') { watch.saveAgreement(body); return json(200, watchView()); }
         if (b === 'agreements' && c && method === 'DELETE') return watch.removeAgreement(c) ? json(200, watchView()) : json(404, { error: 'not found' });

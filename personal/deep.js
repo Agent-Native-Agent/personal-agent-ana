@@ -62,6 +62,8 @@ class ClaudeChatModel extends BaseChatModel {
   constructor({ call, expand, tools = [], modelName = '' }) { super({}); if (modelName) this.modelName = modelName; this.call = call; this.expand = expand; this.tools = tools; }
   static lc_name() { return 'ClaudeChatModel'; }
   _llmType() { return 'claude-provider'; }
+  // tool_choice 등 옵션은 받지 않는다. Claude Opus 5.5 · Sonnet 5.5 · Fable 5.2 는 강제 호출(any · tool)을 400 으로 거절한다
+  // https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use
   bindTools(tools) {
     const defs = (tools || []).map((t) => { const f = convertToOpenAITool(t).function; return { name: f.name, description: f.description || '', input_schema: f.parameters || { type: 'object', properties: {} } }; });
     return new ClaudeChatModel({ call: this.call, expand: this.expand, tools: defs, modelName: this.modelName });

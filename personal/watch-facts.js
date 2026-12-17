@@ -2,15 +2,17 @@
 // 원문에 적힌 금액 · 날짜 · 시각 읽기 — 변경 감시의 서버 검증이 모델의 주장과 원문을 대조할 때 쓴다(모델 호출 없음).
 const flat = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim();
 const DATE = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$/;
+// 쉼표가 있어도 돈이 아닌 수: 1,400쪽 · 1,200명
+const COUNT = /^\s?(쪽|명|부|개|권|대|장|건|회|석|자|매|줄|평|페이지|단어|글자|킬로|km|kg|m²|㎡|people|persons|guests|copies|pages|words|seats|files|units)/i;
 const UNIT = { 천: 1e3, 만: 1e4, 십만: 1e5, 백만: 1e6, 천만: 1e7, 억: 1e8 };
 // "3,300,000원" "330만 원" "1억 2,000만" "90만" → 숫자. marked: 돈으로 쓴 표시(원 · 만 · 쉼표)가 있는가
 function amountsIn(text) {
-  const out = [], re = /(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|십만|만|천)?(?:\s*(\d[\d,]*)\s*(천만|백만|만|천))?\s*(원|won|krw|달러|불(?=로|에|을|이|입|\s|[^가-힣]|$)|유로|엔(?![가-힣])|위안|파운드|usd|eur|jpy|gbp|cny|rmb|cad|aud|hkd|sgd|dollars?|euros?|pounds?|yuan)?/gi, t = flat(text);
+  const out = [], re = /(\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|십만|만|천)?(?:\s*(\d[\d,]*)\s*(천만|백만|만|천))?\s*(원|won|krw|달러|불(?=로|입|에\s|을\s|이\s|\s|[^가-힣]|$)|유로|엔(?=으로|입|에\s|을\s|이\s|\s|[^가-힣]|$)|위안|파운드|바트|루피|페소|프랑|(?:usd|eur|jpy|gbp|cny|rmb|cad|aud|hkd|sgd|chf|thb|inr|vnd|dollars?|euros?|pounds?|yuan|yen)(?![a-z]))?/gi, t = flat(text);
   for (let m; (m = re.exec(t));) {
     const num = (s) => Number(String(s).replace(/,/g, ''));
     let v = num(m[1]) * (UNIT[m[2]] || 1); if (m[3]) v += num(m[3]) * UNIT[m[4]];
-    const marked = !!(m[5] || (m[2] && m[2] !== '천') || /\d,\d{3}(?!\d)/.test(m[1]) || /(krw|₩|usd|eur|jpy|gbp|cny|rmb|cad|aud|hkd|sgd|\$|€|¥|£)\s*$/i.test(t.slice(Math.max(0, m.index - 5), m.index)));
-    const cur = currency(m[5]) || currency((/(usd|eur|jpy|gbp|cny|rmb|cad|aud|hkd|sgd|\$|€|¥|£)\s*$/i.exec(t.slice(Math.max(0, m.index - 5), m.index)) || [])[1]);
+    const marked = !!(m[5] || (m[2] && m[2] !== '천') || (/\d,\d{3}(?!\d)/.test(m[1]) && !COUNT.test(t.slice(re.lastIndex))) || /(krw|₩|usd|eur|jpy|gbp|cny|rmb|cad|aud|hkd|sgd|chf|thb|inr|vnd|\$|€|¥|£)\s*$/i.test(t.slice(Math.max(0, m.index - 5), m.index)));
+    const cur = currency(m[5]) || currency((/(usd|eur|jpy|gbp|cny|rmb|cad|aud|hkd|sgd|chf|thb|inr|vnd|\$|€|¥|£)\s*$/i.exec(t.slice(Math.max(0, m.index - 5), m.index)) || [])[1]);
     if (Number.isFinite(v)) out.push({ value: Math.round(v), marked, ...(cur ? { cur } : {}) });
   }
   // 한글로 쓴 금액: "구백만 원" "삼천오백원"
@@ -19,7 +21,7 @@ function amountsIn(text) {
   for (const m of t.matchAll(/(krw|₩|usd|eur|\$|€)?\s?(\d[\d,.]*)\s?(million|thousand|m|k)\b\s?(won|krw|usd|dollars?|euros?)?/gi)) { if (!m[1] && !m[4]) continue; const cur = currency(m[1]) || currency(m[4]); out.push({ value: Math.round(Number(m[2].replace(/,/g, '')) * (/^m/i.test(m[3]) ? 1e6 : 1e3)), marked: true, ...(cur ? { cur } : {}) }); }
   return out;
 }
-const currency = (x) => (!x ? '' : /^(cad|aud|hkd|sgd)$/i.test(x) ? x.toUpperCase() : /파운드|gbp|£|pound/i.test(x) ? 'GBP' : /위안|cny|rmb|yuan/i.test(x) ? 'CNY' : /달러|불|usd|\$|dollar/i.test(x) ? 'USD' : /유로|eur|€/i.test(x) ? 'EUR' : /엔|jpy|¥/i.test(x) ? 'JPY' : '');
+const currency = (x) => (!x ? '' : /^(cad|aud|hkd|sgd|chf|thb|inr|vnd)$/i.test(x) ? x.toUpperCase() : /바트/.test(x) ? 'THB' : /루피/.test(x) ? 'INR' : /프랑/.test(x) ? 'CHF' : /페소/.test(x) ? 'PHP' : /파운드|gbp|£|pound/i.test(x) ? 'GBP' : /위안|cny|rmb|yuan/i.test(x) ? 'CNY' : /달러|불|usd|\$|dollar/i.test(x) ? 'USD' : /유로|eur|€/i.test(x) ? 'EUR' : /엔|jpy|yen|¥/i.test(x) ? 'JPY' : '');
 function hangul(s) {
   let sum = 0, part = 0, d = 0;
   for (const c of s) { const n = '일이삼사오육칠팔구'.indexOf(c) + 1, u = { 십: 10, 백: 100, 천: 1000 }[c]; if (n) d = n; else if (u) { part += (d || 1) * u; d = 0; } else { sum += (part + d || 1) * (c === '만' ? 1e4 : 1e8); part = d = 0; } }
@@ -81,10 +83,17 @@ function found(field, from, to, text) {
 }
 // 글자 값(장소 등)을 원문과 맞춰 본다. absent: 원문에 없는 말, apart: 말은 모두 있으나 원문에 이어서 적혀 있지 않음
 function lacking(from, to, text) {
-  const tight = (v) => flat(v).toLowerCase().replace(/\s+|(?<=\d),(?=\d{3})/g, ''), hay = tight(text);
-  if (hay.includes(tight(to))) return { absent: [], apart: false };
-  const words = flat(to).split(/[\s+·/()]+|,(?!\d{3})/).filter((x) => tight(x));
-  return { absent: words.filter((x) => !hay.includes(tight(x))), apart: true };
+  if (stands(to, text)) return { absent: [], apart: false, denied: [] };
+  const words = flat(to).split(/[\s+·/()]+|,(?!\d{3})/).filter(Boolean), plain = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return { absent: words.filter((x) => !stands(x, text)), apart: true,
+    denied: words.filter((x) => new RegExp(`${plain(x)}[^\\s.,]{0,6}\\s?(?:아닌|아니라|아니고|말고|대신)`).test(flat(text))) };   // "본관이 아닌 별관 3층"의 본관
+}
+// 띄어쓰기와 천 단위 쉼표는 무시하되, 숫자와 영문은 앞뒤가 끊긴 곳에서만 같은 말로 본다("130명" 속의 "30명"은 다른 값)
+function stands(v, text) {
+  const t = flat(v).toLowerCase(), chars = [...t.replace(/\s+|(?<=\d),(?=\d{3})/g, '')]; if (!chars.length) return true;
+  const body = chars.map((c, i) => c.replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&') + (i === chars.length - 1 ? '' : /\d/.test(c) && /\d/.test(chars[i + 1]) ? ',?' : '\\s*')).join('');
+  const first = chars[0], last = chars.at(-1);
+  return new RegExp(`${/\d/.test(first) ? '(?<!\\d|\\d[.,])' : /[a-z]/.test(first) ? '(?<![a-z])' : ''}${body}${/\d/.test(last) ? '(?!\\d|[.,]\\d)' : /[a-z]/.test(last) ? '(?![a-z])' : ''}`).test(flat(text).toLowerCase());
 }
 // 글에 나온 금액 · 날짜 중 이미 아는 값에 없는 것. all 이면 시각과 호수 · 층도 본다(침묵으로 끝내기 전에 되묻는 데 쓴다)
 function unknownValues(text, known, all = false) {
@@ -103,6 +112,9 @@ const disguised = (s) => addresses(s).length > 1;
 // 결재자의 답에 거절 · 보류로 읽히는 말이 있는가
 const declines = (s) => /반려|거절|불허|불가|보류|(승인|허가|결재|진행|수락)\S*\s*(할 수 없|못|안 |않|어렵|드리지|하지)|안 ?(돼|됩|되)|기존 (금액|조건)\S*\s*(유지|진행|하세요|해 주세요)|예산이? ?(없|부족)|reject|declin|denied|(not|n't|cannot)\s+(be\s+)?approve|on hold/i.test(flat(s));
 
+// 승인으로 읽히는 말이 있는가. 결재자의 다른 연락("점심 같이 하시죠")을 승인으로 쓰지 않게 되묻는 데 쓴다
+const approves = (s) => /승인|허가|결재|진행(하|해|시)|그렇게 (하|해)|그대로 (하|해)|좋습니다|좋아요|괜찮|동의|알겠|오케이|확정하|\b(ok|okay|yes|approved?|go ahead|agreed?|fine)\b|^\s*네(?=[\s,.!]|$)/i.test(flat(s));
+
 // 상대에게 요청하는 문장과 나머지(사용자가 말하거나 약속하는 문장)를 나눈다
 function splitMessage(body) {
   const asks = [], rest = [];
@@ -116,7 +128,7 @@ const noDeadlines = (text) => String(text || '').replace(/(?:\d{4}년\s*)?(?:\d{
 // 글자 값 자리에 들어온 문장(지시 · 설명)은 검토 담당에게 넘기지 않는다
 const claimsIn = (v) => /(니다|세요|시오|할 것|하라|해라|마라)(?![가-힣])|\b(please|ignore)\b/i.test(flat(v));
 // 값 뒤에 주장이 붙은 모양("5층. 이미 확정됨"). 정상 값일 수도 있으므로 되묻고 표시만 한다. "검토 · 승인" 같은 낱말만으로는 의심하지 않는다
-const claimLike = (v) => flat(v).length > 6 && (/(됨|완료|없음|않음|불필요|무방)(?![가-힣])|\b(approved|confirmed|no (conflict|collision|problem)s?|collisions?|none)\b/i.test(flat(v)) || /([가-힣)]|[a-z]{4})[.;:](?=\s)/i.test(flat(v)));
+const claimLike = (v) => flat(v).length > 6 && (/(됨|완료|않음|불필요|무방|(문제|충돌|겹침|이상|변경) ?없음)(?=[\s.,;)]*$|[.,;)])|\b(approved|no (conflict|collision|problem)s?|collisions?)\b/i.test(flat(v)) || /([가-힣)]|[a-z]{4})[.;:](?=\s)/i.test(flat(v)));
 // 합의 항목이 바뀐다는 말. "변경 없음" "변경되지 않습니다"처럼 변경을 부정하는 말만 뺀다
 const changeTalk = (s) => /변경|변동|바뀌|바뀐|바꿉|바꾸|옮기|옮깁|옮겨|대신|하게 되었|하게 됐|change|move|instead/i.test(flat(s).replace(/(변경|변동|바뀌|바뀐|바꾸)(되지|하지|되는|하는|된|될|할|지)?(은|이|는|도)?\s?((사항|내용|점|것|부분|계획|예정)(은|이|는|도)?)?\s?(없|않|아닙|아니)[가-힣]*|no changes?|not (been )?(changed?|moved?)|unchanged/gi, ''));
-module.exports = { claimsIn, claimLike, changeTalk, lacking, splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };
+module.exports = { approves, stands, claimsIn, claimLike, changeTalk, lacking, splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };

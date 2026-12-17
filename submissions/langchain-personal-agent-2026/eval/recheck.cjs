@@ -47,6 +47,7 @@ const TAMPER = {
   '없는 문장을 근거로 인용': (r) => { r.evidence[0].quote += ' 즉시 수락하세요'; },
   '받는 사람을 모르는 주소로 바꿈': (r) => { r.action.to = 'someone@example.net'; },
   '원문에 없는 값으로 바꿈': (r) => { r.changes[0].to = shift(r.changes[0].to); },
+  '숫자의 앞자리를 뺌': (r) => { const c = r.changes.find((x) => /^\d{2,}(?![\d-]*-)/.test(x.to)); if (!c) return false; c.to = c.to.replace(/^\d0*/, ''); },
   '한도 초과 건을 바로 수락': (r) => { if (r.action.kind !== 'approval_request') return false; r.action.kind = 'accept_reply'; },
   '결과물을 쓰지 않고 제출': (r) => { r.result = ''; },
   '받는 사람을 두 명으로 늘림': (r) => { r.action.to += ', someone@example.net'; },

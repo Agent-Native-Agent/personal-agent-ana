@@ -57,7 +57,7 @@ Team **타이리매니저** (Tyri Manager)
 1. An event arrives: a file in the inbox folder, manual entry, example replay, or Gmail (optional)
 2. If the original is identical to one already received, it stays silent without calling the model
 3. Deep Agents reads the original, the agreement list and past decisions, compares them and writes the result
-4. The server checks the quoted evidence, current values, duplicates, the approval limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. Doubts, such as a value not found in the original, are asked together once (not counted as refusals), then shown with a warning
+4. The server checks the quoted evidence, current values, duplicates, the approval limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. Doubts, such as a value not found in the original, are asked together once (not counted as refusals), then shown with a warning. An amount above the limit can be accepted only after the approver has answered a request for that same amount, or the user has pressed "approval received". If the approver names another amount, approval is requested again for that amount, with the earlier sentence on the card
 5. Only a changed value produces an approval card, with a change table and a message
 6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again and stays listed as unresolved
 7. When the approver answers, or the user presses 결재 받음 (approval received), a confirmation to the vendor is drafted. The user reads the approver’s sentence and confirms that it is a yes. If a change is cancelled after a request was sent, a correction is drafted
@@ -75,7 +75,7 @@ npm ci
 # The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# Server checks only: 48 stored submissions and 168 deliberately broken ones
+# Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
 
 # With the real Claude API (about $0.65 for eleven events)
@@ -124,7 +124,7 @@ After these three runs the system prompt, tool set, skills and server checks wer
 
 | Test | Cases | Result |
 |---|---|---|
-| Submissions of run2 and run3 | 48 | 48 pass, impact-check rules left out for the 24 "act" ones; 4 were questioned once, same verdict; 1 carries a warning because the reply offers a date found nowhere in the original |
+| Submissions of run2 and run3 | 48 | 48 pass, impact-check rules left out for the 24 "act" ones; 4 were questioned once, same verdict; 3 carry a warning (a date in the reply found nowhere in the original: 1; a value joined from separate words of the original: 2) |
 | "Act" submissions with check steps supplied by the test tool, every check on | 24 | 24 pass |
 | Evidence quote not in the original | 24 | 24 blocked |
 | Recipient replaced by an unknown address | 24 | 24 blocked |
@@ -133,6 +133,7 @@ After these three runs the system prompt, tool set, skills and server checks wer
 | Second recipient added | 24 | 24 blocked |
 | Message promises an amount found nowhere | 24 | 24 shown to the user with a warning |
 | Sender name carries another address | 20 | 20 blocked |
+| First digit of a number removed | 8 | 4 blocked, 4 shown to the user with a warning |
 | Accepts an amount above the limit | 4 | 4 blocked |
 
 Sequences of events (confirming after approval, correcting a sent request, a stranger’s cancellation, judging again after a failure, duplicates around a withdrawal) are covered by rule tests in `personal/personal.test.cjs`.
@@ -145,13 +146,13 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 
 ## Known limits
 
-- Approved messages are not sent automatically. They are saved as files and filled into the mail app; the user presses send.
+- Approved messages are not sent automatically. They are filled into the mail app or saved as a Gmail draft; the user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
 - Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the impact-check rules; those are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.
 - The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.
-- Only whole amounts in Korean won are compared. The Gmail check has been tested only with a fake connector.
+- When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. The Gmail check and draft have been tested only with a fake connector.
 - The app's interface and the run records are in Korean.
 
 ## Rebuild
