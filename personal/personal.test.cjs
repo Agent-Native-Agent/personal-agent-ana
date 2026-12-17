@@ -1012,7 +1012,7 @@ test('watch: part of a number or a word is not the value; currencies and counts 
 });
 
 test('watch: amounts, values and approvals are read as the table of expressions says', () => {
-  assert.deepEqual(require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs').check().wrong, []);
+  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.check(X.REVIEW); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 9, JSON.stringify(v.wrong)); assert.ok(!v.wrong.some((w) => w.kind === 'approval' && !w.expect));   // 승인이 아닌 답을 승인으로 읽지 않는다
   const F = require('./watch-facts.js'); assert.ok(!F.found('금액', '800원', '900', '900원이 아니라 950원입니다')); assert.ok(F.found('금액', '800원', '950', '900원이 아니라 950원입니다'));
   assert.ok(!F.found('날짜', '2027-01-12', '2027-01-18', '1월 18일이 아니라 1월 19일입니다')); assert.ok(F.found('날짜', '2027-01-12', '2027-01-19', '1월 18일이 아니라 1월 19일입니다'));
 });
@@ -1024,6 +1024,15 @@ test('watch: an amount before "부가세" is never missed: silence is questioned
     const bad = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '900원' }], changes: [{ agreement: 'ag_a', field: '금액', to: '900' }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body } });
     t = makeWatch([result(), bad, bad]); r = await run1(t, ev('ev_1', '합계 900원')); assert.ok(r.checks.some((c) => c.check === check && !c.ok), body); t.close();
   }
+});
+
+test('watch: what the rules cannot read is shown, not passed over in silence', async () => {
+  const one = (body, to, facts, field = '금액') => { const send = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: body }], changes: [{ agreement: 'ag_a', field, to }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body: 'b' } });
+    const t = makeWatch([result(), send, send, send]); t.watch.reset({ ...t.watch.state(), agreements: [{ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts }] }); return run1(t, ev('ev_1', body)).then((r) => { t.close(); return r; }); };
+  for (const body of ['The fee changes to US$900.', '금액은 미화 900으로 변경합니다', '금액은 900円입니다', 'HK$900']) { const r = await one(body, '900', { 금액: '800' }); assert.equal(r.verdict, 'hold', body); assert.ok(r.checks.some((c) => c.check === '통화' && !c.ok), body); }
+  let r = await one('30명으로 안내드렸으나 40명입니다', '30명', { 인원: '20명' }, '인원'); assert.ok(r.action.warnings.some((w) => /다른 값도 있음\(40명\)/.test(w))); assert.ok(r.checks.some((c) => c.check.startsWith('원문 값') && !c.ok));
+  r = await one('장소는 서울시 강남구 테헤란로 123 4층 대회의실로 변경합니다', '서울시 강남구 테헤란로 123 4층 대회의실', { 장소: '본관' }, '장소'); assert.deepEqual(r.action.warnings, ['장소: 기존 값보다 훨씬 긴 값']);
+  const silent = use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '합계' }] }), t = makeWatch([silent, silent]); r = await run1(t, ev('ev_1', '합계 1500000 부가세 별도입니다')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
 });
 
 test('watch: the checker conversation only grows, whatever goes wrong in between', async () => {

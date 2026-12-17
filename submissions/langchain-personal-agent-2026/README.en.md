@@ -75,7 +75,7 @@ npm ci
 # The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# Reading amounts, values and approvals in the original: 101 wordings (we wrote the table while fixing the rules)
+# Reading amounts, values and approvals in the original: 101 regression sentences of ours and 132 by a review agent (40 right on the first run, rules fixed afterwards)
 node submissions/langchain-personal-agent-2026/eval/expressions.cjs
 # Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
@@ -154,7 +154,7 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 - The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.
-- When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux.
+- When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card. The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux.
 - The app's interface and the run records are in Korean.
 
 ## Rebuild

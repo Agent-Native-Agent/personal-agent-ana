@@ -26,7 +26,7 @@ const letter = (r, label) => `<div class="mailbox"><b>${esc(label)}</b> ${esc(r.
 // 망가뜨린 제출문 결과를 두 열로 접는다
 const fold = (rows) => Array.from({ length: Math.ceil(rows.length / 2) }, (_, i) => [...rows[i], ...(rows[i + Math.ceil(rows.length / 2)] || ['', '', ''])]);
 const mail = `<div class="mailbox"><b>${esc(a1.event.from)}</b><br><b>${esc(a1.event.subject)}</b><pre>${a1.run.evidence.filter((x) => x.source === a1.event.id).reduce((t, x) => t.replace(esc(x.quote), `<mark>${esc(x.quote)}</mark>`), esc(a1.event.body))}</pre></div>`;
-const ctx = { rc, tp, mail, letter, fold, xp: require('../eval/expressions.cjs').check(), s, recs, esc, V, ST, shot, ul, table, sum, model, count, a1, b, c1, a5, svg, ev };
+const ctx = { rc, tp, mail, letter, fold, xp: (({ check, REVIEW: v }) => ({ ...check(v), first: [v.first.money, v.first.value, v.first.approval].reduce((n, x) => n + parseInt(x, 10), 0) }))(require('../eval/expressions.cjs')), s, recs, esc, V, ST, shot, ul, table, sum, model, count, a1, b, c1, a5, svg, ev };
 const css = `@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:9.8pt/1.55 "Pretendard","Nanum Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1D2939;word-break:keep-all}
 .p{width:210mm;height:297mm;padding:15mm 18mm 15mm;page-break-after:always;position:relative;overflow:hidden}.p:last-child{page-break-after:auto}.p>footer{position:absolute;bottom:9mm;left:18mm;right:18mm;display:flex;justify-content:space-between;font-size:8pt;color:#98A2B3}
 h2{font-size:18pt;line-height:1.3;margin:0 0 5mm}h3{font-size:11.5pt;margin:4.5mm 0 1.5mm}ul{margin:2mm 0 4mm;padding-left:5mm}li{margin:.8mm 0}
