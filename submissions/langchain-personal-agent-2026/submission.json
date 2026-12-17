@@ -128,7 +128,7 @@
     "결재자의 답이 승인인지 서버가 판정하지 않습니다. 결재자의 문장을 카드에 보여 주고 사용자가 확인합니다.",
     "메일 도메인 인증(SPF · DKIM)은 확인하지 않습니다. 보낸 사람 칸에 주소가 둘 이상이면 보류합니다(캘린더 알림은 경고).",
     "합의 대장은 화면에 입력하거나, 대화에 확정 메일을 붙여 넣어 등록합니다. 계약서에서 자동으로 뽑지 않습니다.",
-    "장소처럼 글로 적힌 항목은 \"변경\" 같은 말 없이 바뀌면(“이번에는 별관에서 진행합니다”) 서버가 되묻지 못할 수 있습니다. 금액은 원화 정수만 비교합니다. Gmail 확인과 초안 저장은 가짜 커넥터로만 시험했습니다."
+    "장소처럼 글로 적힌 항목은 \"변경\" 같은 말 없이 바뀌면(“이번에는 별관에서 진행합니다”) 서버가 되묻지 못할 수 있습니다. 금액은 원화 정수만 비교합니다. Gmail 확인과 초안 저장은 가짜 커넥터로만 시험했습니다. 컴퓨터 알림은 macOS 에서 명령 실행까지만 확인했고 Linux 에서는 실행하지 않았습니다."
   ],
   "titleEn": "Tyri Personal Agent",
   "limitsEn": [
@@ -138,6 +138,6 @@
     "The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.",
     "Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).",
     "Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.",
-    "When a worded item such as a place changes without a word like \"change\" (\"this time we meet in the annex\"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. The Gmail check and draft have been tested only with a fake connector."
+    "When a worded item such as a place changes without a word like \"change\" (\"this time we meet in the annex\"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux."
   ]
 }

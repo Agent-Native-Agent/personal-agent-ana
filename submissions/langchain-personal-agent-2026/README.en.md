@@ -58,8 +58,8 @@ Team **타이리매니저** (Tyri Manager)
 2. If the original is identical to one already received, it stays silent without calling the model
 3. Deep Agents reads the original, the agreement list and past decisions, compares them and writes the result
 4. The server checks the quoted evidence, current values, duplicates, the approval limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. Doubts, such as a value not found in the original, are asked together once (not counted as refusals), then shown with a warning. An amount above the limit can be accepted only after the approver has answered a request for that same amount, or the user has pressed "approval received". If the approver names another amount, approval is requested again for that amount, with the earlier sentence on the card
-5. Only a changed value produces an approval card, with a change table and a message
-6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again and stays listed as unresolved
+5. Only a changed value produces an approval card, with a change table and a message. When turned on, notices on this computer report new proposals, holds and reply deadlines even with the page closed
+6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again and stays listed as unresolved. With Gmail connected, it can be saved as a reply draft in the same thread
 7. When the approver answers, or the user presses 결재 받음 (approval received), a confirmation to the vendor is drafted. The user reads the approver’s sentence and confirms that it is a yes. If a change is cancelled after a request was sent, a correction is drafted
 
 ## Run
@@ -75,6 +75,8 @@ npm ci
 # The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
+# Reading amounts, values and approvals in the original: 101 wordings (we wrote the table while fixing the rules)
+node submissions/langchain-personal-agent-2026/eval/expressions.cjs
 # Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
 
@@ -133,7 +135,7 @@ After these three runs the system prompt, tool set, skills and server checks wer
 | Second recipient added | 24 | 24 blocked |
 | Message promises an amount found nowhere | 24 | 24 shown to the user with a warning |
 | Sender name carries another address | 20 | 20 blocked |
-| First digit of a number removed | 8 | 4 blocked, 4 shown to the user with a warning |
+| First digit of a number removed (amounts) | 8 | 4 blocked, 4 shown to the user with a warning |
 | Accepts an amount above the limit | 4 | 4 blocked |
 
 Sequences of events (confirming after approval, correcting a sent request, a stranger’s cancellation, judging again after a failure, duplicates around a withdrawal) are covered by rule tests in `personal/personal.test.cjs`.
@@ -152,7 +154,7 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 - The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.
-- When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. The Gmail check and draft have been tested only with a fake connector.
+- When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux.
 - The app's interface and the run records are in Korean.
 
 ## Rebuild

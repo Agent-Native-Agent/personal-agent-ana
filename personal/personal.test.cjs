@@ -1011,6 +1011,31 @@ test('watch: part of a number or a word is not the value; currencies and counts 
   for (const x of ['인쇄 완료 후 납품', '추가 비용 없음', 'Confirmed venue B']) assert.ok(!F.claimLike(x), x);
 });
 
+test('watch: amounts, values and approvals are read as the table of expressions says', () => {
+  assert.deepEqual(require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs').check().wrong, []);
+  const F = require('./watch-facts.js'); assert.ok(!F.found('금액', '800원', '900', '900원이 아니라 950원입니다')); assert.ok(F.found('금액', '800원', '950', '900원이 아니라 950원입니다'));
+  assert.ok(!F.found('날짜', '2027-01-12', '2027-01-18', '1월 18일이 아니라 1월 19일입니다')); assert.ok(F.found('날짜', '2027-01-12', '2027-01-19', '1월 18일이 아니라 1월 19일입니다'));
+});
+
+test('watch: an amount before "부가세" is never missed: silence is questioned, a promise and the limit are caught', async () => {
+  const silent = use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '합계' }] });
+  let t = makeWatch([silent, silent]), r = await run1(t, ev('ev_1', '합계 9,000,000 부가세 별도입니다')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
+  for (const [body, check] of [['위약금 2,900,000 부가세 별도로 지급하겠습니다', '보낼 글의 값'], ['1,000 건별까지 가능합니다', '한도 노출']]) {
+    const bad = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '900원' }], changes: [{ agreement: 'ag_a', field: '금액', to: '900' }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body } });
+    t = makeWatch([result(), bad, bad]); r = await run1(t, ev('ev_1', '합계 900원')); assert.ok(r.checks.some((c) => c.check === check && !c.ok), body); t.close();
+  }
+});
+
+test('watch: the checker conversation only grows, whatever goes wrong in between', async () => {
+  const wrong = () => use('impact_report', { collisions: 'none' }), look = use('agreements__list', {}), task = use('task', { subagent_type: 'impact-checker', description: '{"agreement":"ag_a","field":"금액","to":"900"}' });
+  for (const mid of [[text('no collisions'), CLEAR], [text('let me look'), use('agreements__list', {}), CLEAR], [text('none'), wrong(), CLEAR], [wrong(), wrong(), CLEAR]]) {
+    const t = makeWatch([task, look, ...mid, accept, result(), report('900', 'accept_reply')]); t.watch.reset({ ...t.watch.state(), agreements: [...t.watch.state().agreements, { id: 'ag_b', title: 'Talk', facts: { 강연료: '300' } }] });
+    const r = await run1(t, ev('ev_1', '합계 900원')); assert.equal(r.verdict, 'act', r.reason);
+    const sent = t.provider.calls.filter((c) => !c.tools.some((x) => x.name === 'report__submit')).map((c) => c.messages.map((m) => JSON.stringify(m).replace(/,"cache_control":\{[^}]*\}/g, '')));
+    for (let i = 1; i < sent.length; i++) assert.deepEqual(sent[i].slice(0, sent[i - 1].length), sent[i - 1]), assert.ok(sent[i].length > sent[i - 1].length); t.close();
+  }
+});
+
 test('watch: an unrelated message from the approver is questioned, and the card shows what they wrote', async () => {
   for (const [said, asked] of [['내일 점심 같이 하시죠', true], ['네, 그렇게 진행하세요', false]]) {
     const send = report('1500', 'accept_reply', { ev: 'ev_2', quote: said }), t = makeWatch([result(), report('1500', 'approval_request'), result(), send, send]);
@@ -1022,9 +1047,9 @@ test('watch: an unrelated message from the approver is questioned, and the card 
 test('watch: notices reach a closed screen only when turned on; reply deadlines are told once a day', async () => {
   const told = [], t = makeWatch([result(), report('900', 'accept_reply', { more: { replyBy: '2027-01-12' } }), result(), report('950', 'accept_reply', { ev: 'ev_2', more: { replyBy: '2027-01-12' } })], { notify: (title, body) => told.push(title) });
   await run1(t, ev('ev_1', '합계 900원, 2027-01-12까지 회신')); assert.equal(told.length, 0);
-  t.watch.setNotify(true); await run1(t, ev('ev_2', '합계 950원, 2027-01-12까지 회신')); assert.deepEqual(told, ['결정할 변경']);
+  t.watch.setNotify(true); await run1(t, ev('ev_2', '합계 950원, 2027-01-12까지 회신')); assert.deepEqual(told, ['결정할 변경']); t.watch.remind(new Date(2027, 0, 11, 0, 4)); assert.equal(told.length, 1);   // 자정에는 울리지 않는다
   const at = new Date(2027, 0, 11, 9); t.watch.remind(at); const n = told.length; assert.ok(n >= 2 && told.slice(1).every((x) => x === '회신 기한 내일까지')); t.watch.remind(at); assert.equal(told.length, n);
-  t.watch.remind(new Date(2027, 0, 12, 9)); assert.ok(told.includes('회신 기한 오늘까지')); t.close();
+  t.watch.remind(new Date(2027, 0, 12, 9)); assert.ok(told.includes('회신 기한 오늘까지')); t.watch.remind(new Date(2027, 0, 13, 9)); assert.ok(told.includes('회신 기한 지남')); t.close();
 });
 
 test('watch: an approved reply becomes a Gmail draft in the same thread, only after approval and only once', async () => {

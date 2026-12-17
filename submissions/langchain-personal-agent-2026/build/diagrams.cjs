@@ -47,19 +47,19 @@ const FEN = { ev: 'Event', evSub: 'mail, messenger,\ncalendar, document', gate: 
 // Deep Agents 구성 — 변경 감시 에이전트
 function deep(id, t) {
   K.setId(id); let s = '', w = '';
-  const ev = bx(10, 10, 346, 72), main = bx(10, 136, 880, 76), ver = bx(544, 10, 346, 72), at = (b, x) => (x - b.x) / b.w;
-  s += BB(ev, { tone: 'a', title: t.ev, sub: t.evSub, ...FS }) + BB(main, { tone: 'n', title: t.main, sub: t.mainSub, fs: 18, sfs: 13 }) + BB(ver, { tone: 'o', title: t.ver, sub: t.verSub, ...FS });
+  const G = { fs: 19, sfs: 15.5 }, ev = bx(10, 8, 346, 76), main = bx(10, 120, 880, 66), ver = bx(544, 8, 346, 76), at = (b, x) => (x - b.x) / b.w;
+  s += BB(ev, { tone: 'a', title: t.ev, sub: t.evSub, ...G }) + BB(main, { tone: 'n', title: t.main, sub: t.mainSub, fs: 20, sfs: 15.5 }) + BB(ver, { tone: 'o', title: t.ver, sub: t.verSub, ...G });
   w += W(ev, 'b', main, 't', { k: 'c', ka: at(ev, 183), kb: at(main, 183) }) + W(main, 't', ver, 'b', { k: 'c', ka: at(main, 660), kb: at(ver, 660) }) + W(ver, 'b', main, 't', { k: 'o', ka: at(ver, 774), kb: at(main, 774) });
-  const perm = bx(10, 438, 346, 62), ck = bx(544, 438, 346, 62);
-  s += BB(perm, { tone: 'o', title: t.perm, sub: t.permSub, ...FS }) + BB(ck, { tone: 's', title: t.ck, sub: t.ckSub, ...FS });
+  const perm = bx(10, 374, 346, 60), ck = bx(544, 374, 346, 60);
+  s += BB(perm, { tone: 'o', title: t.perm, sub: t.permSub, ...G }) + BB(ck, { tone: 's', title: t.ck, sub: t.ckSub, ...G });
   t.parts.forEach(([title, sub, tone], i) => {
-    const b = bx(10 + i * 178, 266, 168, 118), x = b.x + 84; s += BB(b, { tone, title, sub, ...FS });
+    const b = bx(10 + i * 178, 222, 168, 116), x = b.x + 84; s += BB(b, { tone, title, sub, ...G });
     w += W(main, 'b', b, 't', { k: 'c', both: i > 1, ka: at(main, x) });
     if (i < 2) w += W(b, 'b', perm, 't', { k: 'o', kb: at(perm, x) });
     if (i === 3) w += W(b, 'b', ck, 't', { k: 'c', both: true, kb: at(ck, x) });
   });
-  return S(id, 900, 514, t.aria, s + w);
+  return S(id, 900, 442, t.aria, s + w);
 }
-const DKO = { ev: '이벤트', evSub: '바뀐 값이 있는지\n판단 요청', main: 'createDeepAgent', mainSub: 'harness profile · middleware · 이벤트마다 1회 실행 · 최대 20회 호출', ver: '서버 검증', verSub: '값 · 한도 · 검토 순서\n반려 시 이유 전달', parts: [['메모리', 'AGENTS.md\n목표 · 한도 · 말투\n사용자의 판단 기준', 's'], ['스킬 3종', '수락 · 대안 · 결재\n검토 뒤 하나만 읽음', 's'], ['자체 도구', '원문 · 대장 · 결정\n읽기 도구 5종', 's'], ['서브에이전트', 'impact-checker\n다른 합의와 충돌 검토', 's'], ['가상 파일', '/result.md\n변경표 · 영향 · 제안', 's']], ck: '별도 컨텍스트', ckSub: '합의 · 항목 · 새 값만 서버가 다시 써서 전달', perm: 'permissions', permSub: '메모리 · 스킬은 읽기 전용, /result.md 만 쓰기', aria: '변경 감시 에이전트의 Deep Agents 구성' };
+const DKO = { ev: '이벤트', evSub: '바뀐 값이 있는지\n판단 요청', main: 'createDeepAgent', mainSub: 'harness profile · middleware · 이벤트마다 1회 실행 · 최대 20회 호출', ver: '서버 검증', verSub: '값 · 한도 · 검토 순서\n반려 시 이유 전달', parts: [['메모리', 'AGENTS.md\n목표 · 한도 · 말투\n사용자의 판단 기준', 's'], ['스킬 3종', '수락 · 대안 · 결재\n검토 뒤 하나만 읽음', 's'], ['자체 도구', '원문 · 대장 · 결정\n읽기 도구 5종', 's'], ['서브에이전트', 'impact-checker\n다른 합의와 충돌', 's'], ['가상 파일', '/result.md\n변경표 · 영향 · 제안', 's']], ck: '별도 컨텍스트', ckSub: '합의 · 항목 · 새 값만 서버가 전달', perm: 'permissions', permSub: '메모리 · 스킬은 읽기, /result.md 만 쓰기', aria: '변경 감시 에이전트의 Deep Agents 구성' };
 const DEN = { ev: 'Event', evSub: 'did an agreed\nvalue change?', main: 'createDeepAgent', mainSub: 'harness profile, middleware, one run per event, at most 20 calls', ver: 'Server checks', verSub: 'values, limit, order\nreturns the reason', parts: [['Memory', 'AGENTS.md: goal, limit,\ntone, user’s criteria', 's'], ['3 skills', 'accept, alternative,\napproval. Reads one', 's'], ['Own tools', 'original, agreements,\ndecisions. Read only', 's'], ['Sub-agent', 'impact-checker\nconflicts with others', 's'], ['Virtual file', '/result.md: changes,\nimpact, suggestion', 's']], ck: 'Separate context', ckSub: 'server sends agreement, field, value', perm: 'permissions', permSub: 'memory, skills read-only; writes /result.md', aria: 'Deep Agents composition of the change-watch agent' };
 module.exports = { deep: () => deep('ty-deep', DKO), deepEn: () => deep('ty-deepen', DEN), system: () => system('ty-sys', KO), systemEn: () => system('ty-sysen', EN), flow: () => flow('ty-flow', FKO), flowEn: () => flow('ty-flowen', FEN) };
