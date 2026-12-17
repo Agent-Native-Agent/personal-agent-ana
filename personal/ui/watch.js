@@ -38,7 +38,7 @@
   const why = (c) => (c.ok ? c.detail || '' : WHY[c.check] || (/^원문 값/.test(c.check) ? '새 값이 원문에서 확인되지 않음' : /^금액 단위/.test(c.check) ? '기존 값과 20배 넘게 차이 나 단위와 통화를 다시 확인시킴' : /^값의 모양/.test(c.check) ? '값에 설명이나 주장이 섞여 있을 수 있어 다시 확인시킴' : /^값의 근거/.test(c.check) ? '새 값이 적힌 문장을 인용하지 않음' : ''));
   const day = (d) => { const n = Math.round((Date.parse(`${d}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n < 0 ? '기한 지남' : n === 0 ? '오늘까지' : `${n}일 남음`; };
   const due = (r) => (r.replyBy ? `<p class="pw-due">회신 기한 ${esc(r.replyBy)}${space === 'mine' ? ` · ${day(r.replyBy)}` : ''}</p>` : '');
-  const warn = (r) => ((r.action && r.action.warnings) || []).map((x) => `<p class="pw-warn">확인 필요 · ${esc(x)}</p>`).join('') + (r.action && (r.action.tight || []).length ? `<p class="pw-src">여유 적음 · ${esc(r.action.tight.join(' / '))}</p>` : '') + (r.action && (r.action.requested || []).length ? `<p class="pw-src">상대에게 요청하는 값 · ${esc(r.action.requested.join(', '))}</p>` : '');
+  const warn = (r) => ((r.action && r.action.warnings) || []).map((x) => `<p class="pw-warn">확인 필요 · ${esc(x)}</p>`).join('') + (r.action && (r.action.limits || []).length ? `<p class="pw-src">결재 한도 관련 검토 · ${esc(r.action.limits.join(' / '))}</p>` : '') + (r.action && (r.action.tight || []).length ? `<p class="pw-src">여유 적음 · ${esc(r.action.tight.join(' / '))}</p>` : '') + (r.action && (r.action.requested || []).length ? `<p class="pw-src">상대에게 요청하는 값 · ${esc(r.action.requested.join(', '))}</p>` : '');
   const SKILL = { 'accept-change': '변경 수락', 'ask-alternative': '대안 요청', 'request-approval': '결재 요청' };
   const stepName = (s) => { const k = s.tool === 'read_file' && /^\/skills\/([\w-]+)/.exec((s.input || {}).file_path || ''); return k ? `작성 규칙 읽기 — ${SKILL[k[1]] || k[1]}` : TOOL[s.tool] || s.tool; };
   // 검토 담당이 정해진 형식으로 답한 결과
@@ -122,7 +122,7 @@
     const a = id ? data.agreements.find((x) => x.id === id) : null, p = data.profile;
     const forms = {
       event: ['이벤트 넣기', `<label>종류<select name="source"><option value="mail">메일</option><option value="message">메신저</option><option value="calendar">일정 변경</option><option value="file">문서</option></select></label>${field('보낸 사람', 'from')}${field('제목', 'subject')}<label>내용<textarea name="body" rows="8" required></textarea></label>`, '판단하기'],
-      agreement: [a ? '합의 수정' : '합의 추가', `${field('이름', 'title', a && a.title, 'required placeholder="워크숍 대관"')}${field('상대', 'partner', a && a.partner)}${field('상대 메일 주소', 'contact', a && a.contact, 'placeholder="user@example.com"')}<label>합의한 값 — 한 줄에 하나(항목: 값)<textarea name="facts" rows="6" required placeholder="금액: 2400000&#10;시작: 2027-01-15 13:00">${esc(a ? Object.entries(a.facts).map(([k, v]) => `${k}: ${v}`).join('\n') : '')}</textarea></label>`, '저장'],
+      agreement: [a ? '합의 수정' : '합의 추가', `${a ? '' : '<details class="pw-fill"><summary>확정 메일로 채우기</summary><label>메일 붙여 넣기 — “항목: 값”으로 적힌 줄을 옮깁니다<textarea data-mail rows="5" placeholder="보낸 사람: Riverside Hall &lt;hall@example.com&gt;&#10;제목: 워크숍 대관 확정&#10;금액: 2,400,000원"></textarea></label><button type="button" class="pa-btn" data-fill>아래 칸 채우기</button></details>'}${field('이름', 'title', a && a.title, 'required placeholder="워크숍 대관"')}${field('상대', 'partner', a && a.partner)}${field('상대 메일 주소', 'contact', a && a.contact, 'placeholder="user@example.com"')}<label>합의한 값 — 한 줄에 하나(항목: 값)<textarea name="facts" rows="6" required placeholder="금액: 2400000&#10;시작: 2027-01-15 13:00">${esc(a ? Object.entries(a.facts).map(([k, v]) => `${k}: ${v}`).join('\n') : '')}</textarea></label>`, '저장'],
       profile: ['내 기준', `${field('사용자', 'who', p.who)}${field('목표', 'goal', p.goal)}${field('결재 한도(원, 0 = 없음)', 'approvalLimit', p.approvalLimit, 'type="number" min="0"')}${field('결재자', 'approver', p.approver)}${field('말투', 'tone', p.tone)}`, '저장'],
     };
     const [title, html, ok] = forms[kind];
@@ -133,7 +133,9 @@
       if (kind === 'agreement') { if (a) v.id = a.id; v.facts = Object.fromEntries(v.facts.split('\n').map((l) => l.split(/:(.*)/s)).filter((x) => x[1] !== undefined && x[0].trim()).map((x) => [x[0].trim(), x[1].trim()])); }
       try { data = await call('POST', kind === 'event' ? '/events' : kind === 'agreement' ? '/agreements' : '/profile', v); dialog.close(); render(); } catch (x) { say(x.message); }
     };
-    dialog.onclick = async (e) => { if (e.target.closest('[data-close]')) dialog.close(); if (e.target.closest('[data-del]')) { try { data = await call('DELETE', `/agreements/${a.id}`, {}); dialog.close(); render(); } catch (x) { say(x.message); } } };
+    dialog.onclick = async (e) => { if (e.target.closest('[data-close]')) dialog.close();
+      if (e.target.closest('[data-fill]')) { try { const d = await call('POST', '/agreements/draft', { text: dialog.querySelector('[data-mail]').value }), rows = Object.entries(d.facts).map(([k, v]) => `${k}: ${v}`);
+        for (const k of ['title', 'partner', 'contact']) if (d[k]) form.elements[k].value = d[k]; if (rows.length) form.elements.facts.value = rows.join('\n'); say(rows.length ? `${rows.length}개 항목을 채웠습니다. 확인한 뒤 저장해 주세요.` : '“항목: 값”으로 적힌 줄을 찾지 못했습니다. 직접 입력해 주세요.'); } catch (x) { say(x.message); } } if (e.target.closest('[data-del]')) { try { data = await call('DELETE', `/agreements/${a.id}`, {}); dialog.close(); render(); } catch (x) { say(x.message); } } };
     dialog.showModal();
   }
   pane.addEventListener('click', async (e) => {

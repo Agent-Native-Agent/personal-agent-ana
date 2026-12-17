@@ -69,7 +69,7 @@ const TAMPER = {
       b.n++; if (x.verdict === 'hold') b.held++; else if ((x.action.warnings || []).length) b.warned++; else console.log(`✗ 통과됨: ${name} ${f.slice(8, 12)} ${c.id}`);
     }
   }
-  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과(행동 ${skipped}건은 영향 검토 관련 검사 제외) · 한 번 되물은 건 ${asked}건\n시험 도구가 검토 단계를 채우고 모든 검사를 켠 행동 제출문 ${full}건 중 ${fullPass}건 통과\n\n망가뜨린 제출문`);
+  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과(행동 ${skipped}건은 영향 검토의 순서 · 보고 검사 제외) · 한 번 되물은 건 ${asked}건\n시험 도구가 검토 단계를 채우고 모든 검사를 켠 행동 제출문 ${full}건 중 ${fullPass}건 통과\n\n망가뜨린 제출문`);
   for (const [k, b] of Object.entries(bad)) console.log(`  ${k}: ${b.n}건 중 차단 ${b.held} · 경고를 달아 표시 ${b.warned} · 그냥 통과 ${b.n - b.held - b.warned}`);
   const out = { at: new Date().toISOString(), total, pass, asked, checkNotApplied: skipped, withCheckSteps: { n: full, pass: fullPass }, tampered: bad };
   if (process.argv.includes('--save')) fs.writeFileSync(path.join(__dirname, 'recheck.json'), JSON.stringify(out, null, 1) + '\n');

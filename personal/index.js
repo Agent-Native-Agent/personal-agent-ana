@@ -10,6 +10,7 @@ const { createConnectors } = require('./connectors');
 const { createEngine } = require('./engine');
 const { createBrief } = require('./brief');
 const { createWatch, createScenario, recordedProvider } = require('./watch');
+const { draftAgreement } = require('./watch-facts');
 const { createSubmissions } = require('./submissions');
 const { instructions } = require('./instructions');
 const { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, MODELS, EFFORTS } = require('./provider');
@@ -259,6 +260,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
         if (b === 'notify' && method === 'POST') { watch.setNotify(body.on === true); return json(200, watchView()); }
         if (b === 'runs' && c && d === 'draft' && method === 'POST') { await watch.mailDraft(c); return json(200, watchView()); }
         if (b === 'gmail' && method === 'POST') { watch.setGmail(body.on === true); return json(200, watchView()); }
+        if (b === 'agreements' && c === 'draft' && method === 'POST') return json(200, draftAgreement(body.text));
         if (b === 'agreements' && !c && method === 'POST') { watch.saveAgreement(body); return json(200, watchView()); }
         if (b === 'agreements' && c && method === 'DELETE') return watch.removeAgreement(c) ? json(200, watchView()) : json(404, { error: 'not found' });
         if (b === 'runs' && c && d === 'ack' && method === 'POST') { watch.ack(c); return json(200, watchView()); }

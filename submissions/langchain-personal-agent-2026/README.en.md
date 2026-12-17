@@ -19,7 +19,7 @@ Team **타이리매니저** (Tyri Manager)
 | Our answer | Compare each incoming event with the agreement list, notice only changed values, prepare a change table and a message, then wait for approval |
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live, except the impact-check rules
+- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live, except the order and report rules of the impact check
 - Eleven run records: [records/](records) (in Korean)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
@@ -75,7 +75,7 @@ npm ci
 # The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# Reading amounts, values and approvals in the original: 101 regression sentences of ours and 132 by a review agent (40 right on the first run, rules fixed afterwards)
+# Reading amounts, values and approvals in the original: 101 regression sentences of ours and two tables by a review agent (first run: 40 of 132, then 93 of 134; after the fixes 29 are still read differently and are listed)
 node submissions/langchain-personal-agent-2026/eval/expressions.cjs
 # Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
@@ -126,7 +126,7 @@ After these three runs the system prompt, tool set, skills and server checks wer
 
 | Test | Cases | Result |
 |---|---|---|
-| Submissions of run2 and run3 | 48 | 48 pass, impact-check rules left out for the 24 "act" ones; 4 were questioned once, same verdict; 3 carry a warning (a date in the reply found nowhere in the original: 1; a value joined from separate words of the original: 2) |
+| Submissions of run2 and run3 | 48 | 48 pass, order and report rules of the impact check left out for the 24 "act" ones; 4 were questioned once, same verdict; 3 carry a warning (a date in the reply found nowhere in the original: 1; a value joined from separate words of the original: 2) |
 | "Act" submissions with check steps supplied by the test tool, every check on | 24 | 24 pass |
 | Evidence quote not in the original | 24 | 24 blocked |
 | Recipient replaced by an unknown address | 24 | 24 blocked |
@@ -153,7 +153,7 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 - Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the impact-check rules; those are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.
 - The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
-- Agreements are entered on screen, or by pasting a confirmation mail into the chat. They are not extracted from contracts.
+- Agreements are entered on screen or by pasting a confirmation mail. The form takes only lines written as "item: value". Nothing is extracted from contracts.
 - When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card. The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux.
 - The app's interface and the run records are in Korean.
 

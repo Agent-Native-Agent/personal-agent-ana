@@ -1012,7 +1012,7 @@ test('watch: part of a number or a word is not the value; currencies and counts 
 });
 
 test('watch: amounts, values and approvals are read as the table of expressions says', () => {
-  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.check(X.REVIEW); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 9, JSON.stringify(v.wrong)); assert.ok(!v.wrong.some((w) => w.kind === 'approval' && !w.expect));   // 승인이 아닌 답을 승인으로 읽지 않는다
+  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.review(); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 29, JSON.stringify(v.wrong)); assert.equal(v.taken, 0);   // 승인이 아닌 답을 승인으로 읽지 않는다
   const F = require('./watch-facts.js'); assert.ok(!F.found('금액', '800원', '900', '900원이 아니라 950원입니다')); assert.ok(F.found('금액', '800원', '950', '900원이 아니라 950원입니다'));
   assert.ok(!F.found('날짜', '2027-01-12', '2027-01-18', '1월 18일이 아니라 1월 19일입니다')); assert.ok(F.found('날짜', '2027-01-12', '2027-01-19', '1월 18일이 아니라 1월 19일입니다'));
 });
@@ -1033,6 +1033,17 @@ test('watch: what the rules cannot read is shown, not passed over in silence', a
   let r = await one('30명으로 안내드렸으나 40명입니다', '30명', { 인원: '20명' }, '인원'); assert.ok(r.action.warnings.some((w) => /다른 값도 있음\(40명\)/.test(w))); assert.ok(r.checks.some((c) => c.check.startsWith('원문 값') && !c.ok));
   r = await one('장소는 서울시 강남구 테헤란로 123 4층 대회의실로 변경합니다', '서울시 강남구 테헤란로 123 4층 대회의실', { 장소: '본관' }, '장소'); assert.deepEqual(r.action.warnings, ['장소: 기존 값보다 훨씬 긴 값']);
   const silent = use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '합계' }] }), t = makeWatch([silent, silent]); r = await run1(t, ev('ev_1', '합계 1500000 부가세 별도입니다')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
+});
+
+test('watch: a confirmation mail fills the agreement form, nothing is saved by itself', () => {
+  const { draftAgreement: d, approves, unknownValues } = require('./watch-facts');
+  assert.deepEqual(d('From: "Riverside Hall" <hall@example.com>\nSubject: Re: [안내] 워크숍 대관 확정\n\n안녕하세요, 아래와 같이 확정되었습니다.\n- 금액: 2,400,000원\n- 일시: 2027년 1월 15일(금) 오후 1시 ~ 18:00\n- 장소: 3층 세미나홀\n- 납품일: 2027. 1. 12.\n전화: +1-555-0100\n내일 10:30에 전화드리겠습니다'),
+    { title: '워크숍 대관 확정', partner: 'Riverside Hall', contact: 'hall@example.com', facts: { 금액: '2,400,000원', 시작: '2027-01-15 13:00', 종료: '2027-01-15 18:00', 장소: '3층 세미나홀', 납품일: '2027-01-12' } });
+  assert.deepEqual(d('안녕하세요').facts, {}); assert.deepEqual(d(null).facts, {});
+  for (const s of ['할인받고 진행하세요', '승인합니다 (장비 미포함 기준)', '네, 다른 업체로 진행하세요', 'Go ahead and cancel it', '휴가 승인했습니다', '2,800,000원으로 승인합니다']) assert.equal(approves(s, [3300000]), false, s);
+  for (const s of ['네, 3,300,000원으로 승인합니다. 감사합니다.', 'Yes, approved. Go ahead.', '네']) assert.equal(approves(s, [3300000]), true, s);
+  assert.deepEqual(unknownValues('센텀로 55, 48058\n회의 ID 845 221 903\n101동 2층', []), []); assert.deepEqual(unknownValues('위약금 9000000 지급하겠습니다', []), ['9000000']);
+  const t0 = Date.now(); unknownValues('1,'.repeat(20000), [], true); unknownValues('9'.repeat(40000), [], true); assert.ok(Date.now() - t0 < 1500);
 });
 
 test('watch: the checker conversation only grows, whatever goes wrong in between', async () => {
