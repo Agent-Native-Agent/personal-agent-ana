@@ -140,7 +140,7 @@
   "limitsEn": [
     "Approved messages go to the mail app or a Gmail draft. The user presses send.",
     "We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.",
-    "Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Both leave out the order and report rules of the impact check, which are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.",
+    "Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the order and report rules of the impact check; those are tested separately. Record c1 predates skills and the sub-agent.",
     "The server does not decide whether the approver said yes. The user confirms it from the sentence on the card.",
     "Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).",
     "Agreements are entered on screen or by pasting a confirmation mail. The form takes only lines written as \"item: value\". Nothing is extracted from contracts.",

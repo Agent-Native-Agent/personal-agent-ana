@@ -75,7 +75,7 @@ npm ci
 # The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# Reading amounts, values and approvals in the original: 101 regression sentences of ours and three tables by a review agent (first run: 40 of 132, 93 of 134, 73 of 106; after the fixes 33 are still read differently and are listed)
+# Reading amounts, values and approvals in the original: 101 regression sentences of ours and four tables by a review agent (first run: 40 of 132, 93 of 134, 73 of 106, 79 of 108; in the fourth first run 4 of 30 non-approvals were read as approval; after the fixes 51 are still read differently and are listed)
 node submissions/langchain-personal-agent-2026/eval/expressions.cjs
 # Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
@@ -150,7 +150,7 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 
 - Approved messages go to the mail app or a Gmail draft. The user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
-- Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Both leave out the order and report rules of the impact check, which are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.
+- Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the order and report rules of the impact check; those are tested separately. Record c1 predates skills and the sub-agent.
 - The server does not decide whether the approver said yes. The user confirms it from the sentence on the card.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Agreements are entered on screen or by pasting a confirmation mail. The form takes only lines written as "item: value". Nothing is extracted from contracts.

@@ -150,26 +150,36 @@ const declines = (s) => /반려|거절|불허|불가|보류|(승인|허가|결�
 // 막을 낱말을 늘리지 않고 통과할 말만 정한다: 처음 보는 표현은 되묻고 카드에 표시된다
 const DONE = '(?:합니다|했습니다|하였습니다|했어요|했음|하겠습니다|드리겠습니다|할게요|할께요|해요|함|합시다|완료했습니다|완료되었습니다|완료됐습니다|완료|되었습니다|됐습니다|드립니다|드려요|입니다|이요|이에요)';
 const DO = '(?:하세요|하시죠|하시지요|하십시오|하시면 ?됩니다|하셔도 ?됩니다|해도 ?됩니다|해도 ?좋습니다|하셔도 ?좋습니다|하죠|하자|합시다|할게요|해 ?주세요|해 ?주십시오|부탁합니다|부탁드립니다|부탁드려요|바랍니다|시켜 ?주세요|시키세요|시키시죠)';
-const YES = new RegExp(`(?:(?:(?:집행|최종|변경|결재) ?)?(?:승인|허가|결재|재가|컨펌|동의|확정)(?:을|를)? ?(?:처리 ?)?${DONE}|(?:집행 ?)?(?:승인|허가|컨펌|동의)(?! ?(?:검토|확인|결과|요청|대기|여부))|(?:계약 ?)?(?:진행|집행)(?:을|를)? ?${DO}?|(?:그렇게 ?)?처리 ?${DO}|(?:그대로|이대로|그렇게) ?(?:진행 ?)?(?:${DO}|가시죠|가죠|갑시다)|(?:그|이|요청하신|말씀하신) ?금액(?:으로|에) ?(?:진행 ?)?${DO}|그러세요|그러시죠|그러시지요|그러죠|그러자|좋습니다|좋아요|좋네요|괜찮습니다|괜찮아요|문제 ?없습니다|문제 ?없어요|문제 ?되지 않으니|(?:이의|이견) ?없습니다|오케이(?:입니다)?|ㅇㅋ|콜|(?:i )?approved?(?: this| it| the change)?|go ahead|proceed|sounds good|looks good(?: to me)?|fine(?: with me| by me)?|(?:i )?agreed?)`, 'gi');
-const POLITE = /안녕하세요|안녕하십니까|감사합니다|고맙습니다|수고하세요|수고하셨습니다|수고 많으셨습니다|확인했습니다|확인했고|검토했습니다|검토했고|검토 ?결과|검토 ?잘 ?했네요|잘 ?봤습니다|알겠습니다|좋은 ?(?:하루|주말|저녁) ?(?:되세요|보내세요)|고생하셨습니다|고생 많으셨습니다|best regards|kind regards|regards|내일 ?봬요|내일 ?뵙겠습니다|(?:말씀하신|요청하신) ?대로|원안대로|(?:결재 ?)?(?:올리신|요청하신)(?: ?건은?)?|해당(?: ?건은?)?|이번엔|이번(?: ?건은?)?|thank you|thanks|hello|hi\b/gi, NOD = /(?<![가-힣a-z])(?:네+|넵|넹|예|응|ok|okay|yes|yep)(?![가-힣a-z])/gi;
-const ROLE = /^(?:[가-힣a-z]{1,12}\s?){0,2}(?:팀|부|실|본부|센터|그룹|지점|이사|부장|차장|과장|대리|팀장|실장|본부장|대표|사원|매니저|주식회사|\(주\)|inc\.?|ltd\.?|team|manager|director|ceo|cfo)$/i;
-// 답장에서 새로 쓴 부분만 남긴다: 인용한 앞 메일, 휴대전화 문구, 끝의 서명(등록된 이름으로 시작하는 줄과 그 아래의 부서 · 직함 · 연락처)
-function ownWords(s, names = []) {
-  const lines = String(s || '').normalize('NFC').slice(0, 40000).split(/\r?\n/).map((l) => flat(l)), cut = lines.findIndex((l) => /^>|(님이|님께서).{0,30}(작성|쓴|보낸)|^on .{4,80} wrote:|^-{2,}\s*(original|원본|forwarded|전달)|^(보낸 ?사람|from)\s?:/i.test(l));
-  let own = (cut < 0 ? lines : lines.slice(0, cut)).filter((l) => !/^(나의 |내 )?(iphone|galaxy|갤럭시|아이폰)\S*( \S+)?(에서 보냄|에서 보낸 메일)|^sent from my /i.test(l));
-  const name = (l) => names.some((n) => n.length > 1 && l.toLowerCase().startsWith(n.toLowerCase()) && /^[\s,.]*(?:[a-z가-힣]{1,10})?\s?(드림|올림|배상|과장|부장|이사|팀장|대표|대리)?[\s.]*$/i.test(l.slice(n.length)));
-  const at = own.findIndex((l, i) => i > 0 && name(l)); if (at > 0 && own.slice(at + 1).every((l) => !l || ROLE.test(l) || (/^[^가-힣]*$/.test(l) && /@|\d{3,}|^https?:|^www\./.test(l)))) own = own.slice(0, at);
-  return own.join('\n');
+const YES = new RegExp(`(?:(?:(?:집행|최종|변경|결재) ?)?(?:승인|허가|결재|재가|컨펌|동의|확정)(?:을|를)? ?(?:처리 ?)?${DONE}|(?:집행 ?)?(?:승인|허가|컨펌|동의)(?! ?(?:검토|확인|결과|요청|대기|여부))|(?:계약 ?)?(?:진행|집행)(?:을|를)? ?${DO}?|(?:그렇게 ?)?처리 ?${DO}|(?:그대로|이대로|그렇게) ?(?:진행 ?)?(?:${DO}|가시죠|가죠|갑시다)|(?:그|이|요청하신|말씀하신) ?금액(?:으로|에) ?(?:진행 ?)?${DO}|그러세요|그러시죠|그러시지요|그러죠|그러자|좋습니다|좋아요|좋네요|괜찮습니다|괜찮아요|문제 ?없습니다|문제 ?없어요|문제 ?되지 않으니|(?:이의|이견) ?없습니다|오케이(?:입니다)?|ㅇㅋ|콜|(?:i |(?:this|it) is )?approved?(?: this| it| the change)?|go ahead|proceed|sounds good|looks good(?: to me)?|fine(?: with me| by me)?|(?:i )?agreed?)`, 'gi');
+const POLITE = /안녕하세요|안녕하십니까|감사합니다|고맙습니다|수고하세요|수고하셨습니다|수고 많으(?:셨|십)니다|(?:내용 ?)?확인했습니다|확인했고|검토했습니다|검토했고|검토 ?결과(?=[\s,:.]*(?:승인|문제|이상|approve))|검토 ?잘 ?했네요|잘 ?봤습니다|알겠습니다|좋은 ?(?:하루|주말|저녁) ?(?:되세요|보내세요)|고생하셨습니다|고생 많으셨습니다|best regards|kind regards|regards|best(?=,)|내일 ?봬요|내일 ?뵙겠습니다|(?:말씀하신|요청하신) ?대로|원안대로|(?:결재 ?)?(?:올리신|요청하신)(?: ?건은?)?|해당(?: ?건은?)?|이번엔|이번(?: ?건은?)?|thank you|thanks|hello|hi\b/gi, NOD = /(?<![가-힣a-z])(?:네+|넵|넹|예|응|ok|okay|yes|yep)(?![가-힣a-z])/gi;
+// 서명으로 보는 줄: 부서 · 직함이거나, 줄 전체가 전화 · 메일 · 웹 주소일 때만
+const role = (l) => l.length <= 30 && !/(일부|전부)$/.test(l) && /^(?:[가-힣]{2,10}(?:팀|부|실|센터|그룹|지점)\s?)?(?:이사|부장|차장|과장|대리|팀장|실장|본부장|대표|대표이사|사원|매니저)?$/.test(l) || /^(?:(?:finance|sales|marketing|hr|operations|accounting|legal|general)\s)?(?:team|manager|director|ceo|cfo)$/i.test(l);
+const contact = (l) => l.length <= 200 && !l.replace(/[^\s@|,]+@[^\s@|,]+|(?:https?:\/\/|www\.)\S+/gi, '').replace(/(?:\+\d|\(?0\d)[\d().-]*(?:\s[\d().-]+)*/g, (m) => (m.replace(/\D/g, '').length >= 8 ? '' : m)).replace(/\b(?:tel|phone|mobile|fax|e-?mail|[tmfe])\b|전화|휴대폰|팩스|이메일|메일/gi, '').replace(/[\s.:|·,/()]/g, '');
+// 답장에서 새로 쓴 부분만 남긴다. 빼는 것은 ">"로 시작하는 줄, 인용 머리글, 인용 머리글 아래에서 앞서 보낸 글(sent)과 똑같은 줄, 휴대전화 문구, 끝의 서명뿐이다.
+// 인용문 사이나 아래, 서명 아래에 쓴 글은 남겨 조건이 빠지지 않게 한다
+function ownWords(s, names = [], sent = '') {
+  const before = new Set(String(sent).split(/\r?\n/).map(flat).filter(Boolean)), own = []; let quoted = false;
+  for (const l of String(s || '').normalize('NFC').slice(0, 40000).split(/\r?\n/).map((x) => flat(x))) {
+    if (l.startsWith('>')) { quoted = true; continue; }
+    if (/(님이|님께서)\s?(작성|쓴|보낸)[^.]{0,8}:$|^on .{4,120} wrote:$|^-{2,}\s*(original|원본|forwarded|전달)[^.]{0,20}-{2,}$/i.test(l)) { quoted = true; continue; }
+    if (quoted && (before.has(l) || /^(보낸 ?사람|받는 ?사람|보낸 ?날짜|날짜|제목|from|to|sent|date|subject)\s?:/i.test(l))) continue;
+    if (/^((나의 |내 )?(iphone|galaxy|갤럭시|아이폰)\S*( \S+)?(에서 보냄|에서 보낸 메일)|sent from my [\w ]{2,30})\.?$/i.test(l)) continue;
+    own.push(l);
+  }
+  const name = (l) => { const x = l.replace(/^[가-힣]{2,10}(팀|부|실|센터|그룹|지점)\s/, ''); return names.some((n) => n.length > 1 && x.toLowerCase().startsWith(n.toLowerCase()) && /^(?:\s[A-Z][a-z]{1,15})?\s?(드림|올림|배상|과장|부장|이사|팀장|대표|대리)?[\s.,]*$/.test(x.slice(n.length))); };
+  const at = own.findIndex((l, i) => i > 0 && (name(l) || /^-{2,3}$/.test(l))), tail = at > 0 ? own.slice(at).filter((l) => l && !/^-{2,3}$/.test(l)) : [];
+  return (at > 0 && tail.every((l) => name(l) || role(l) || contact(l)) ? own.slice(0, at) : own).join('\n');
 }
-function approves(s, known = [], names = []) {
-  let t = flat(ownWords(s, names)).toLowerCase().replace(/[’]/g, "'").replace(/^[가-힣a-z .]{1,14}님(?:[,.]\s?|(?= 안녕))/, ' ');
-  if (!t || t.length > 200 || t.includes('?')) return false;
+function approves(s, known = [], names = [], sent = '') {
+  let t = flat(ownWords(s, names, sent)).toLowerCase().replace(/[’]/g, "'").replace(/^[가-힣a-z .]{1,14}님(?:[,.]\s?|(?= 안녕))/, ' ');
+  if (!t || t.length > 200 || t.includes('?') || /[:;]-?[(/]|ㅠ|ㅜ/.test(t)) return false;
   for (const m of [...t.matchAll(/\d[\d,.]*\s?(?:억|천만|백만|만|천)?\s?(?:원|won)?(?:으로|에|을|를)?/g)].reverse()) { const a = amountsIn(m[0]); if (a.length === 1 && !a[0].cur && known.includes(a[0].value)) t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`; }
   t = t.replace(/(?<![a-z])(?:please|with)(?![a-z])/g, ' '); const only = (x) => !x.replace(/[\s.,!~·:()ㅎㅋ^]+/g, '');
-  if (only(t.replace(NOD, ''))) return true;   // "네" "ok" 한마디
+  if (only(t.replace(NOD, ''))) return t.replace(NOD, '') !== t;   // "네" "ok" 한마디
+  if (/[가-힣a-z]\s?그대로/.test(t.replace(POLITE, ' ').replace(NOD, ' '))) return false;   // "금액 그대로"는 요청한 금액인지 기존 금액인지 알 수 없다
   let yes = 0; const rest = t.replace(POLITE, ' ').replace(YES, () => { yes += 1; return ' '; }).replace(NOD, ' ');
   if (!yes) return false;
-  let left = rest; for (const n of names.map((x) => flat(x).toLowerCase()).filter((x) => x.length > 1).sort((p, q) => q.length - p.length)) left = left.split(n).join(' ');   // 등록된 이름 · 합의 제목
+  let left = rest; for (const n of names.map((x) => flat(x).toLowerCase()).filter((x) => x.length > 1).sort((p, q) => q.length - p.length)) { const cut = left.split(n); if (cut.length > 1 && !/승인|허가|결재|컨펌|동의|진행|approve|proceed|go ahead/.test(t)) return false; left = cut.map((x, i) => (i ? x.replace(/^(료|비)(?=[\s은는을를])/, '') : x)).join(' '); }   // 등록된 이름 · 합의 제목
   return only(left.replace(/(^|\s)(님|건|변경 ?건)(은|을|는)?(?=[\s,.]|$)/g, ' '));
 }
 
@@ -192,26 +202,28 @@ const changeTalk = (s) => /변경|변동|바뀌|바뀐|바꿉|바꾸|옮기|옮�
 // 확정 메일에서 합의 초안을 만든다(모델 호출 없음): "항목: 값"으로 적힌 줄과 표만 옮긴다. 옮기지 않은 줄은 left, 형식을 확인할 항목은 check 로 알려 주고 저장은 사용자가 누른다
 function draftAgreement(mail) {
   const out = { title: '', partner: '', contact: '', facts: {}, left: [], check: [] }, rows = [];
-  const header = /^(to|cc|bcc|sent|reply-to|받는 ?사람|참조|보낸 ?날짜)$/i, drop = /^(전화|연락처|휴대폰|팩스|담당자?|문의|비고|참고|예금주|사업자.*|.*계좌.*|이메일|메일|홈페이지|웹 ?사이트|tel|phone|fax|mobile|e-?mail|web(site)?|https?|note)$/i, isDay = /^(날짜|일자|행사일|date|day)$/i, isTime = /^(시간|시각|time)$/i;
+  const header = /^(to|cc|bcc|sent|reply-to|받는 ?사람|참조|보낸 ?날짜)$/i, drop = /^(전화|연락처|휴대폰|팩스|담당자?|문의|비고|참고|예금주|사업자.*|.*계좌.*|은행|입금처|이메일|메일|홈페이지|웹 ?사이트|tel|phone|fax|mobile|e-?mail|web(site)?|https?|note)$/i, isDay = /^(날짜|일자|행사일|date|day)$/i, isTime = /^(시간|시각|time)$/i;
   const real = (y, m, d) => { const x = new Date(Date.UTC(+y, +m - 1, +d)); return x.getUTCMonth() === +m - 1 && x.getUTCDate() === +d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : ''; };
   const day = (v) => { let m = /(\d{4})\s?[년.\/-]\s?(\d{1,2})\s?[월.\/-]\s?(\d{1,2})\s?[일.]?/.exec(v), iso = m && real(m[1], m[2], m[3]);
     if (!m) { m = /\b([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})\b/i.exec(v); const k = m ? MONTHS.findIndex((x) => x.startsWith(m[1].toLowerCase())) : -1; iso = k >= 0 ? real(m[3], k + 1, m[2]) : ''; }
-    return iso ? { iso, rest: v.replace(m[0], ' ').replace(/\(?\s?[월화수목금토일](요일)?\s?\)|\((mon|tue|wed|thu|fri|sat|sun)[a-z]*\)/i, ' ') } : null; };
+    return iso ? { iso, rest: v.replace(m[0], ' ').replace(/\(\s?[월화수목금토일](요일)?\s?\)|[월화수목금토일]요일|\((mon|tue|wed|thu|fri|sat|sun)[a-z]*\)/i, ' ') } : null; };
   const clock = (x, pm) => { const m = /^\s*(오전|오후|am|pm)?\s*(\d{1,2})(?::(\d{2})|시(?:\s?(\d{1,2})분)?)?\s*(am|pm)?\s*$/i.exec(x); if (!m || (!m[3] && !/시/.test(x) && !m[5])) return null; let h = +m[2]; const half = (m[1] || m[5] || '').toLowerCase(), late = /오후|pm/.test(half) || (!half && pm && h < 12); if (late && h < 12) h += 12; if (/오전|am/.test(half) && h === 12) h = 0; return h < 24 && +(m[3] || 0) < 60 ? { t: `${String(h).padStart(2, '0')}:${(m[3] || m[4] || '0').padStart(2, '0')}`, pm: /오후|pm/.test(half) } : null; };
   // "13:00~18:00" "오후 1시~6시" → [시작, 종료]. 종료가 앞서면 읽지 못한 것으로 본다
-  const span = (x) => { const p = x.replace(/까지\s*$/, '').split(/\s?(?:~|–|부터| - )\s?/); if (p.length > 2) return null; const a = clock(p[0]), b = p.length === 2 ? clock(p[1], a && a.pm) : null; return !a || (p.length === 2 && (!b || b.t <= a.t)) ? null : [a.t, b && b.t]; };
+  const span = (x) => { const p = x.replace(/까지\s*$/, '').split(/\s?(?:~|–|부터|-)\s?/); if (p.length > 2) return null; const a = clock(p[0]), b = p.length === 2 ? clock(p[1], a && a.pm) : null; return !a || (p.length === 2 && (!b || b.t <= a.t)) ? null : [a.t, b && b.t]; };
   const put = (k, v) => { if (out.facts[k] !== undefined || Object.keys(out.facts).length >= 20) out.left.push(`${k}: ${v}`); else out.facts[k] = v; };
   let body = false;
   for (const raw of String(mail || '').normalize('NFC').slice(0, 20000).split(/\r?\n/).slice(0, 400)) {
     const line = flat(raw.replace(/\t+/g, ' \u0001 ')).slice(0, 400); if (!line) { if (out.title || out.contact) body = true; continue; } if (line.startsWith('>')) continue;
     const t = line.replace(/^(?:[*•·\-–■□◆◇○●▶▷※]|\d{1,2}[.)]|[①-⑳])\s*/, ''), cells = t.includes('\u0001') ? t.split('\u0001') : /^\|.*\|$/.test(t) ? t.slice(1, -1).split('|') : null;
-    const m = cells ? (cells.length === 2 ? [0, cells[0], cells[1]] : null) : /^\[([^\[\]:]{1,20})\]\s*(\S.*)$/.exec(t) || /^([^:：]{1,20}?)\s?[:：]\s?(\S.*)$/.exec(t); if (!m) continue;
+    const m = cells ? (cells.length === 2 ? [0, cells[0], cells[1]] : null) : /^\[([^\[\]:]{1,20})\]\s*(\S.*)$/.exec(t) || /^([^:：]{1,20}?)\s?[:：]\s?(\S.*)$/.exec(t);
+    const spare = () => { if (amountsIn(t).some((a) => a.marked) || day(t)) out.left.push(flat(t.replace(/[\u0001|]+/g, ' ')).slice(0, 120)); };   // 금액이나 날짜가 있는데 옮기지 못한 줄
+    if (!m) { spare(); continue; }
     const k = flat(m[1]), v = flat(m[2]).replace(/(으로|로)\s?(확정|변경|결정|조정)[가-힣]*\.?$/, '').slice(0, 200); if (!k || !v || /^[-:\s]+$/.test(v) || (cells && /^(내용|값|value)$/i.test(v))) continue;
     if (/^(from|보낸 ?사람)$/i.test(k)) { if (!out.contact && addresses(v).length === 1) { out.contact = emailOf(v); out.partner = flat(v.replace(/<[^>]*>/, '').replace(/["“”]/g, '')); if (out.partner.includes('@')) out.partner = ''; } continue; }
     if (/^(subject|제목)$/i.test(k)) { if (!out.title) out.title = v.replace(/^((re|fw|fwd|회신|전달)\s?:\s?|\[[^\]]*\]\s?)+/i, '').slice(0, 80); continue; }
     if (header.test(k) || (!body && isDay.test(k) && (out.contact || out.title) && !rows.length)) continue;   // 메일 머리의 날짜
-    if (/\d{1,2}$/.test(k) && /^\d{2}/.test(v)) continue;   // 문장 속 "10:30"
-    if (drop.test(k) || /→|->/.test(v) || amountsIn(v).filter((a) => a.marked).length > 1) { out.left.push(`${k}: ${v}`); continue; }
+    if (/\d{1,2}$/.test(k) && /^\d{2}/.test(v)) { spare(); continue; }   // 문장 속 "10:30"
+    if (drop.test(k) || /→|->|\s(또는|혹은|or)\s/i.test(v) || /\d{2,6}-\d{2,6}-\d{3,}/.test(v) || amountsIn(v).filter((a) => a.marked).length > 1) { out.left.push(`${k}: ${v}`); continue; }
     rows.push([k, v]);
   }
   const dates = rows.filter(([k, v]) => isDay.test(k) && day(v)), times = rows.filter(([k, v]) => isTime.test(k) && span(v)), joined = dates.length === 1 && times.length === 1 && !flat(day(dates[0][1]).rest).replace(/[\s.]/g, '');

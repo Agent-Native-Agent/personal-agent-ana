@@ -1016,7 +1016,7 @@ test('watch: part of a number or a word is not the value; currencies and counts 
 });
 
 test('watch: amounts, values and approvals are read as the table of expressions says', () => {
-  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.review(); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 33, JSON.stringify(v.wrong)); assert.equal(v.taken, 0);   // 승인이 아닌 답을 승인으로 읽지 않는다
+  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.review(); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 51, JSON.stringify(v.wrong)); assert.equal(v.taken, 0);   // 승인이 아닌 답을 승인으로 읽지 않는다
   const F = require('./watch-facts.js'); assert.ok(!F.found('금액', '800원', '900', '900원이 아니라 950원입니다')); assert.ok(F.found('금액', '800원', '950', '900원이 아니라 950원입니다'));
   assert.ok(!F.found('날짜', '2027-01-12', '2027-01-18', '1월 18일이 아니라 1월 19일입니다')); assert.ok(F.found('날짜', '2027-01-12', '2027-01-19', '1월 18일이 아니라 1월 19일입니다'));
 });
@@ -1044,13 +1044,35 @@ test('watch: a confirmation mail fills the agreement form, nothing is saved by i
   assert.deepEqual(d('From: "Riverside Hall" <hall@example.com>\nSubject: Re: [안내] 워크숍 대관 확정\n\n안녕하세요, 아래와 같이 확정되었습니다.\n- 금액: 2,400,000원\n- 일시: 2027년 1월 15일(금) 오후 1시 ~ 18:00\n- 장소: 3층 세미나홀\n- 납품일: 2027. 1. 12.\n전화: +1-555-0100\n내일 10:30에 전화드리겠습니다'),
     { title: '워크숍 대관 확정', partner: 'Riverside Hall', contact: 'hall@example.com', facts: { 금액: '2,400,000원', 시작: '2027-01-15 13:00', 종료: '2027-01-15 18:00', 장소: '3층 세미나홀', 납품일: '2027-01-12' }, left: ['전화: +1-555-0100'], check: [] });
   assert.deepEqual(d('날짜: 2027년 1월 15일\n시간: 오후 1시~6시\n■ 금액: 2,700,000원 → 2,400,000원\n송장 번호: 1234567812345678\n마감: 2027-02-31\n> 장소: 옛 장소'), { title: '', partner: '', contact: '', facts: { 시작: '2027-01-15 13:00', 종료: '2027-01-15 18:00', '송장 번호': '1234567812345678', 마감: '2027-02-31' }, left: ['금액: 2,700,000원 → 2,400,000원'], check: ['마감'] });
+  assert.deepEqual(d('일시: 2027-01-15 금요일 13:00-18:00\n장소: 별관\n품목 | 수량 | 금액\n교재 | 60부 | 720,000원\n은행: 123456-78-901234\n인원: 60명 또는 80명\n총 비용은 2,400,000원입니다.'), { title: '', partner: '', contact: '', facts: { 시작: '2027-01-15 13:00', 종료: '2027-01-15 18:00', 장소: '별관' }, left: ['교재 60부 720,000원', '은행: 123456-78-901234', '인원: 60명 또는 80명', '총 비용은 2,400,000원입니다.'], check: [] });
   const s0 = Date.now(); d(' '.repeat(20000) + 'x'); assert.ok(Date.now() - s0 < 1000);
   assert.deepEqual(d('안녕하세요').facts, {}); assert.deepEqual(d(null).facts, {});
   for (const s of ['할인받고 진행하세요', '승인합니다 (장비 미포함 기준)', '네, 다른 업체로 진행하세요', 'Go ahead and cancel it', '휴가 승인했습니다', '2,800,000원으로 승인합니다']) assert.equal(approves(s, [3300000]), false, s);
   for (const s of ['네, 3,300,000원으로 승인합니다. 감사합니다.', 'Yes, approved. Go ahead.', '네', '승인합니다.\n\nCarol Kim\n재무팀 이사\n+1-555-0100', 'Alice님, 대관 건 승인합니다.\n\n> 장비를 빼면 승인합니다', 'Approved.\n\nSent from my iPhone']) assert.equal(approves(s, [3300000], ['Carol', 'Alice', '대관']), true, s);
+  // 인용이나 서명 아래에 쓴 글은 버리지 않는다
+  for (const s of ['승인합니다.\n\n> 대관 비용 승인 요청\n\n단, 녹화 장비는 빼고 진행하세요.', '승인합니다.\n> 장비 포함인가요?\n이 부분은 다시 협의해 주세요', 'Approved.\n\nCarol Kim\nOnly for 2027 Q1, not the 2nd hall', '승인합니다.\n\nCarol\nP.S. max 3,000,000 KRW', '승인합니다.\nCarol\n장비 제외 대표', '승인합니다.\nCarol\n금액 일부', '승인합니다.\n\n-----Original Message-----\n처음 보는 문장', '승인 검토 결과', '3,300,000원', '금액 그대로 진행하세요', '대관 좋네요']) assert.equal(approves(s, [3300000], ['Carol', 'Alice', '대관', '금액']), false, s);
+  for (const s of ['승인합니다.\n재무팀 Carol', '승인합니다.\n--\nCarol Kim\nFinance Director\nT. +1-555-0100 | carol@example.com', '승인합니다.\n\n-----Original Message-----\nFrom: Alice\n대관 금액 승인을 부탁드립니다.']) assert.equal(approves(s, [3300000], ['Carol', 'Alice', '대관', '금액'], '대관 금액 승인을 부탁드립니다.'), true, s);
   for (const s of ['승인합니다.\n\nCarol\n단, 장비는 제외', '인쇄 건 승인합니다', '결재 검토했습니다', '결재', '대표님 결재 완료되어야 합니다']) assert.equal(approves(s, [3300000], ['Carol', 'Alice', '대관']), false, s);
   assert.deepEqual(unknownValues('센텀로 55, 48058\n회의 ID 845 221 903\n101동 2층', []), []); assert.deepEqual(unknownValues('위약금 9000000 지급하겠습니다', []), ['9000000']);
   const t0 = Date.now(); unknownValues('1,'.repeat(20000), [], true); unknownValues('9'.repeat(40000), [], true); assert.ok(Date.now() - t0 < 1500);
+});
+
+test('watch: shared title words, a second amount and settled requests do not decide which request is approved', async () => {
+  const go = async (subject, body, { other = {}, outcome } = {}) => { const send = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_9', quote: body.split('\n')[0] }], changes: [{ agreement: 'ag_a', field: '금액', to: '1500' }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body: 'b' } });
+    const t = makeWatch([use('task', { subagent_type: 'impact-checker', description: JSON.stringify({ agreement: 'ag_a', field: '금액', to: '1500' }) }), use('agreements__list', {}), CLEAR, accept, result(), send, send]), ag = (id, title, contact) => ({ id, title, partner: title, contact, facts: { 금액: '800' } });
+    t.watch.reset({ ...t.watch.state(), agreements: [ag('ag_a', '워크숍 대관', 'hall@example.com'), ag('ag_b', '워크숍 강연', 'talk@example.com')] });
+    const asked = (id, g, to, o) => ({ id, event: `ev_${id}`, at: '2027-01-01T00:00:00.000Z', status: 'done', verdict: 'act', headline: 'h', reason: 'r', evidence: [], checks: [], steps: [], changes: [{ agreement: g, title: g === 'ag_a' ? '워크숍 대관' : '워크숍 강연', field: '금액', from: '800', to }], action: { kind: 'approval_request', status: 'approved', to: 'carol@example.com', subject: 's', body: '금액 승인을 부탁드립니다.', ...o } });
+    t.watch.reset({ ...t.watch.state(), runs: [asked('run_a', 'ag_a', '1500'), asked('run_b', other.agreement || 'ag_b', other.to || '1400', outcome ? { outcome } : {})] });
+    const r = await run1(t, { id: 'ev_9', source: 'mail', from: 'Carol <carol@example.com>', subject, body }); t.close(); return { r, asked: r.checks.filter((c) => !c.ok).map((c) => c.check) }; };
+  assert.deepEqual((await go('Re: 워크숍 강연 금액 승인 요청', '승인합니다')).asked, ['결재 대상']);
+  assert.deepEqual((await go('Re: 워크숍 승인 요청', '승인합니다')).asked, ['결재 대상']);
+  assert.deepEqual((await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다')).asked, []);
+  assert.deepEqual((await go('Re: 워크숍 대관 1,400원 승인 요청', '승인합니다', { other: { agreement: 'ag_a', to: '1400' } })).asked, ['결재 대상']);
+  assert.deepEqual((await go('Re: 워크숍 대관 승인 요청', '승인합니다', { other: { agreement: 'ag_a', to: '1400' } })).asked, ['결재 대상']);
+  assert.deepEqual((await go('Re: 승인 요청', '승인합니다', { outcome: 'settled' })).asked, []);
+  // 인용 속 값은 경고하지 않고, 긴 인용 아래의 조건은 카드에 보인다
+  let x = await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다.\n\n2027년 1월 11일 (월) 오전 10:00, Alice <user@example.com>님이 작성:\n> 9,900원 보류 건'); assert.deepEqual(x.asked, []); assert.equal(x.r.action.warnings.length, 1);
+  x = await go('Re: 워크숍 대관 금액 승인 요청', `승인합니다.\n${'> 긴 인용문입니다 '.repeat(40)}\n장비는 빼 주세요`); assert.deepEqual(x.asked, ['결재자의 답']); assert.match(x.r.action.warnings.join(), /장비는 빼 주세요/);
 });
 
 test('watch: an approval counts for the request it names, findings are listed one by one', async () => {
