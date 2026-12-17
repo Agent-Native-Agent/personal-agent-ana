@@ -155,21 +155,29 @@ const POLITE = /안녕하세요|안녕하십니까|감사합니다|고맙습니�
 // 서명으로 보는 줄: 부서 · 직함이거나, 줄 전체가 전화 · 메일 · 웹 주소일 때만
 const role = (l) => l.length <= 30 && !/(일부|전부)$/.test(l) && /^(?:[가-힣]{2,10}(?:팀|부|실|센터|그룹|지점)\s?)?(?:이사|부장|차장|과장|대리|팀장|실장|본부장|대표|대표이사|사원|매니저)?$/.test(l) || /^(?:(?:finance|sales|marketing|hr|operations|accounting|legal|general)\s)?(?:team|manager|director|ceo|cfo)$/i.test(l);
 const contact = (l) => l.length <= 200 && !l.replace(/[^\s@|,]+@[^\s@|,]+|(?:https?:\/\/|www\.)\S+/gi, '').replace(/(?:\+\d|\(?0\d)[\d().-]*(?:\s[\d().-]+)*/g, (m) => (m.replace(/\D/g, '').length >= 8 ? '' : m)).replace(/\b(?:tel|phone|mobile|fax|e-?mail|[tmfe])\b|전화|휴대폰|팩스|이메일|메일/gi, '').replace(/[\s.:|·,/()]/g, '');
-// 답장에서 새로 쓴 부분만 남긴다. 빼는 것은 ">"로 시작하는 줄, 인용 머리글, 인용 머리글 아래에서 앞서 보낸 글(sent)과 똑같은 줄, 휴대전화 문구, 끝의 서명뿐이다.
-// 인용문 사이나 아래, 서명 아래에 쓴 글은 남겨 조건이 빠지지 않게 한다
-function ownWords(s, names = [], sent = '') {
-  const before = new Set(String(sent).split(/\r?\n/).map(flat).filter(Boolean)), own = []; let quoted = false;
-  for (const l of String(s || '').normalize('NFC').slice(0, 40000).split(/\r?\n/).map((x) => flat(x))) {
-    if (l.startsWith('>')) { quoted = true; continue; }
-    if (/(님이|님께서)\s?(작성|쓴|보낸)[^.]{0,8}:$|^on .{4,120} wrote:$|^-{2,}\s*(original|원본|forwarded|전달)[^.]{0,20}-{2,}$/i.test(l)) { quoted = true; continue; }
-    if (quoted && (before.has(l) || /^(보낸 ?사람|받는 ?사람|보낸 ?날짜|날짜|제목|from|to|sent|date|subject)\s?:/i.test(l))) continue;
+// 답장을 나눈다. own: 새로 쓴 글(판정에 쓴다), shown: 서명까지 포함한 글(카드에 보인다), cut: 인용으로 보고 뺐지만 앞서 보낸 글(sent)에는 없는 줄(카드에 따로 보인다)
+// 인용문 사이나 아래, 서명 아래에 쓴 글은 own 에 남겨 조건이 빠지지 않게 한다
+const HEAD = /^(보낸 ?사람|받는 ?사람|보낸 ?날짜|참조|날짜|제목|from|to|cc|sent|date|subject)\s?:\s?(.*)$/i;
+const QUOTE = /^(?:\d{4}[년.\-/]|on .{0,20}\d).{4,160}(?:wrote|작성|쓴 글|보낸 메일)\s?:$|^-{2,}\s*(original|원본|forwarded|전달)[^.]{0,20}-{2,}$/i;
+function splitReply(s, names = [], sent = '') {
+  const tight = (x) => flat(x).replace(/\s/g, ''), before = tight(sent), old = (x) => before.includes(tight(x));
+  const lines = String(s || '').normalize('NFC').slice(0, 40000).split(/\r?\n/).map((x) => flat(x)), all = [], cut = []; let quoted = false;
+  const head = (i) => HEAD.test(lines[i] || ''), plain = (v) => !v || old(v) || addresses(v).length > 0 || names.some((n) => v.toLowerCase() === n.toLowerCase()) || (daysIn(v).length > 0 && /\d{1,2}:\d{2}/.test(v));
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.startsWith('>')) { quoted = true; const v = l.replace(/^[>\s]+/, ''); if (v && !old(v) && !QUOTE.test(v) && !(HEAD.test(v) && plain(HEAD.exec(v)[2]))) cut.push(v); continue; }
+    if (QUOTE.test(l)) { quoted = true; continue; }
+    if (/^(\d{4}년|on )/i.test(l) && l.length < 160 && QUOTE.test(`${l} ${lines[i + 1] || ''}`)) { quoted = true; i += 1; continue; }   // 두 줄로 나뉜 머리글
+    if (head(i) && (head(i - 1) || head(i + 1) || QUOTE.test(lines[i - 1] || ''))) { quoted = true; const v = HEAD.exec(l)[2]; if (!plain(v)) cut.push(l); continue; }   // 머리글은 두 줄 이상 이어질 때만
+    if (quoted && l && old(l)) continue;
     if (/^((나의 |내 )?(iphone|galaxy|갤럭시|아이폰)\S*( \S+)?(에서 보냄|에서 보낸 메일)|sent from my [\w ]{2,30})\.?$/i.test(l)) continue;
-    own.push(l);
+    all.push(l);
   }
   const name = (l) => { const x = l.replace(/^[가-힣]{2,10}(팀|부|실|센터|그룹|지점)\s/, ''); return names.some((n) => n.length > 1 && x.toLowerCase().startsWith(n.toLowerCase()) && /^(?:\s[A-Z][a-z]{1,15})?\s?(드림|올림|배상|과장|부장|이사|팀장|대표|대리)?[\s.,]*$/.test(x.slice(n.length))); };
-  const at = own.findIndex((l, i) => i > 0 && (name(l) || /^-{2,3}$/.test(l))), tail = at > 0 ? own.slice(at).filter((l) => l && !/^-{2,3}$/.test(l)) : [];
-  return (at > 0 && tail.every((l) => name(l) || role(l) || contact(l)) ? own.slice(0, at) : own).join('\n');
+  const at = all.findIndex((l, i) => i > 0 && (name(l) || /^-{2,3}$/.test(l))), tail = at > 0 ? all.slice(at).filter((l) => l && !/^-{2,3}$/.test(l)) : [];
+  return { own: (at > 0 && tail.every((l) => name(l) || role(l) || contact(l)) ? all.slice(0, at) : all).join('\n'), shown: flat(all.join(' ')), cut };
 }
+const ownWords = (s, names, sent) => splitReply(s, names, sent).own;
 function approves(s, known = [], names = [], sent = '') {
   let t = flat(ownWords(s, names, sent)).toLowerCase().replace(/[’]/g, "'").replace(/^[가-힣a-z .]{1,14}님(?:[,.]\s?|(?= 안녕))/, ' ');
   if (!t || t.length > 200 || t.includes('?') || /[:;]-?[(/]|ㅠ|ㅜ/.test(t)) return false;
@@ -237,4 +245,4 @@ function draftAgreement(mail) {
   }
   out.left = [...new Set(out.left)].slice(0, 12); return out;
 }
-module.exports = { draftAgreement, ownWords, siblings, approves, stands, claimsIn, claimLike, changeTalk, lacking, splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };
+module.exports = { draftAgreement, ownWords, splitReply, siblings, approves, stands, claimsIn, claimLike, changeTalk, lacking, splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };

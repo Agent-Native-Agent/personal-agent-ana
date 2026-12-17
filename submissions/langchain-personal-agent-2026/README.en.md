@@ -75,7 +75,7 @@ npm ci
 # The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# Reading amounts, values and approvals in the original: 101 regression sentences of ours and four tables by a review agent (first run: 40 of 132, 93 of 134, 73 of 106, 79 of 108; in the fourth first run 4 of 30 non-approvals were read as approval; after the fixes 51 are still read differently and are listed)
+# Reading amounts, values and approvals in the original: 101 regression sentences of ours and five tables by a review agent (first run: 40 of 132, 93 of 134, 73 of 106, 79 of 108, 84 of 108; non-approvals read as approval in the first run: 4 of 30 in the fourth, 1 of 30 in the fifth; after the fixes 73 are still read differently and are listed)
 node submissions/langchain-personal-agent-2026/eval/expressions.cjs
 # Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs

@@ -14,7 +14,7 @@ const { tool } = require('@langchain/core/tools');
 const { ToolMessage } = require('@langchain/core/messages');
 const { ClaudeChatModel, human } = require('./deep');
 const { explain, costUsd } = require('./provider');
-const { flat, isMoney, amount, amountsIn, found, unknownValues, splitMessage, noDeadlines, siblings, ownWords, daysIn, timesIn, approves, claimsIn, claimLike, changeTalk, lacking, emailOf, addresses, disguised, viaCalendar, declines } = require('./watch-facts');
+const { flat, isMoney, amount, amountsIn, found, unknownValues, splitMessage, noDeadlines, siblings, splitReply, daysIn, timesIn, approves, claimsIn, claimLike, changeTalk, lacking, emailOf, addresses, disguised, viaCalendar, declines } = require('./watch-facts');
 
 const MAX_CALLS = 20, MAX_REJECTS = 3, KEEP = 500, RESULT = '/result.md';
 const SETUP = 4;   // 프롬프트 · 위임 형식 · 제출 순서의 판. 이보다 앞선 판으로 기록한 응답을 재생할 때만 순서 검사를 적용하지 않는다
@@ -288,11 +288,14 @@ function createWatch({ dir, store, getProvider, emit = () => {}, notify = null, 
       // 답을 기다리는 결재 요청 가운데 지금 바꾸려는 것(합의 · 항목 · 금액이 모두 같음)과 나머지
       const sent = st.runs.filter((r) => r.action && r.action.kind === 'approval_request' && r.action.status === 'approved' && !r.action.outcome && !r.failed);
       const same = (r) => r.changes.some((x) => over.some((c) => c.agreement === x.agreement && c.field === x.field && normal(c.field, c.to) === normal(x.field, x.to)));
-      const waiting = sent.filter((r) => !same(r) && r.changes.some((c) => { const g = st.agreements.find((x) => x.id === c.agreement); return g && normal(c.field, g.facts[c.field]) === normal(c.field, c.from); }));
-      const said_ = ownWords(event.body, people, sent.map((r) => `${r.action.subject}\n${r.action.body}`).join('\n')); heard = `${event.subject}\n${said_}`;
+      // 결재자가 답한 뒤 같은 항목을 다시 요청했으면 앞 요청은 끝난 것으로 본다
+      const replaced = (r) => { const i = st.runs.indexOf(r); return sent.some((n) => { const k = st.runs.indexOf(n); return k > i && n.changes.some((x) => r.changes.some((y) => x.agreement === y.agreement && x.field === y.field)) && st.runs.slice(i + 1, k + 1).some((m) => emailOf((st.events.find((e) => e.id === m.event) || {}).from) === boss); }); };
+      const waiting = sent.filter((r) => !same(r) && !replaced(r) && r.changes.some((c) => { const g = st.agreements.find((x) => x.id === c.agreement); return g && normal(c.field, g.facts[c.field]) === normal(c.field, c.from); }));
+      const { own: said_, shown, cut } = splitReply(event.body, people, sent.map((r) => `${r.action.subject}\n${r.action.body}`).join('\n')); heard = `${event.subject}\n${said_}`;
       const live = st.agreements.filter((g) => g.status === 'active'), words = (g) => flat(g.title).split(' ').filter((x) => x.length > 1 && !/\d/.test(x)), isMine = (g) => changes.some((c) => c.agreement === g.id), mine = live.filter(isMine).flatMap(words);
-      if (declines(said_)) once('결재자의 답', 'the approver\'s message contains words that read as a refusal. Read it again: if they did not approve, do not accept (use ask_reply to the other side, or hold)', '결재자의 답에 거절로 읽히는 말이 있음');
-      else if (!approves(said_, over.map((c) => amount(c.to)), [...people, ...mine, ...changes.map((c) => c.field)])) once('결재자의 답', 'the approver\'s message says more than a plain yes. Check for conditions, refusals or another subject: if it is not a yes to this request, do not accept (use approval_request for other terms, or submit silent or hold)', '결재자의 답에 승인 말고 다른 내용이 있음. 조건이나 다른 뜻인지 확인');
+      const topic = flat(event.subject).replace(/(제외|보류|취소) ?(승인|결재)? ?요청/g, ' ');
+      if (declines(said_) || declines(topic)) once('결재자의 답', 'the approver\'s message contains words that read as a refusal. Read it again: if they did not approve, do not accept (use ask_reply to the other side, or hold)', '결재자의 답에 거절로 읽히는 말이 있음');
+      else if (/조건|제외|보류|취소|except|on hold/i.test(topic) || !approves(said_, over.map((c) => amount(c.to)), [...people, ...mine, ...changes.map((c) => c.field)])) once('결재자의 답', 'the approver\'s message says more than a plain yes. Check for conditions, refusals or another subject: if it is not a yes to this request, do not accept (use approval_request for other terms, or submit silent or hold)', '결재자의 답에 승인 말고 다른 내용이 있음. 조건이나 다른 뜻인지 확인');
       // 어느 요청에 대한 답인가: 본문, 그다음 제목에서 합의 이름과 금액을 찾는다. 여러 합의가 함께 쓰는 낱말은 근거로 치지 않는다
       const about = (x) => { const t = flat(x), vals = amountsIn(t).map((v) => v.value), hit = live.filter((g) => t.includes(flat(g.title)) || words(g).some((n) => t.includes(n) && !live.some((o) => o !== g && words(o).some((y) => y.includes(n) || n.includes(y)))));
         const named = hit.filter((g) => !hit.some((o) => o !== g && flat(o.title).includes(flat(g.title)))), ours = over.some((c) => vals.includes(amount(c.to))), theirs = waiting.find((r) => r.changes.some((c) => isMoney(c.field, c.from) && vals.includes(amount(c.to))));
@@ -306,7 +309,8 @@ function createWatch({ dir, store, getProvider, emit = () => {}, notify = null, 
       const other = unknownValues(said_, [...over.flatMap((c) => [`${amount(c.from)}원`, `${amount(c.to)}원`, `${Math.abs(amount(c.to) - amount(c.from))}원`]), `${limit}원`]).filter((x) => /원$/.test(x));
       if (other.length) once('결재 금액', `the approver's message names ${other.join(', ')}, not the amount you are accepting. If they approved a different amount, do not accept: use ask_reply to the other side, or hold`, `결재자의 답에 다른 금액이 있음: ${other.join(', ')}`);
       const note = warnings.findLastIndex((x) => /^결재자의 답에 (승인 말고|거절로)/.test(x)), head = note >= 0 ? warnings.splice(note, 1)[0] : '결재자가 승인한 것이 맞는지 원문 확인';   // 같은 뜻의 경고를 한 줄로
-      warnings.push(`${head} · ${flat(event.subject) ? `제목 “${flat(event.subject).slice(0, 80)}” · ` : ''}“${clip(flat(said_) || flat(event.body), 300)}”`);
+      warnings.push(`${head} · ${flat(event.subject) ? `제목 “${flat(event.subject).slice(0, 80)}” · ` : ''}“${clip(shown || flat(event.body), 300)}”`);
+      if (cut.length) warnings.push(`결재자의 답에서 인용으로 보고 뺀 글(보낸 요청에는 없음) · “${clip(cut.join(' / '), 300)}”`);
     }
     // 결재자가 앞선 메일에서 같은 금액을 말했으면 그 문장을 참고로 보여 준다. 승인으로 치지는 않는다
     if (over.length && a.kind === 'approval_request' && boss) for (const e of st.events.filter((x) => x.id !== event.id && emailOf(x.from) === boss && !disguised(x.from)).slice(-20)) { const line = String(e.body).split(/(?<=[.!?。])\s|\n/).find((x) => over.some((c) => amountsIn(x).some((v) => v.marked && !v.cur && v.value === amount(c.to)))); if (line) warnings.push(`결재자가 앞선 메일에서 이 금액을 언급함(${e.at.slice(0, 10)}) · “${flat(line).slice(0, 120)}”`); }

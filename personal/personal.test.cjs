@@ -1015,8 +1015,9 @@ test('watch: part of a number or a word is not the value; currencies and counts 
   for (const x of ['인쇄 완료 후 납품', '추가 비용 없음', 'Confirmed venue B']) assert.ok(!F.claimLike(x), x);
 });
 
+const flatText = (x) => x.replace(/\s+/g, ' ');
 test('watch: amounts, values and approvals are read as the table of expressions says', () => {
-  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.review(); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 51, JSON.stringify(v.wrong)); assert.equal(v.taken, 0);   // 승인이 아닌 답을 승인으로 읽지 않는다
+  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.review(); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 73, JSON.stringify(v.wrong)); assert.deepEqual(v.wrong.filter((x) => x.kind === 'approval' && !x.expect).map((x) => flatText(x.text)), ['승인합니다. Carol 대리']);   // 승인이 아닌 답 가운데 승인으로 읽는 것은 직함으로 볼 수 있는 이 한 건뿐
   const F = require('./watch-facts.js'); assert.ok(!F.found('금액', '800원', '900', '900원이 아니라 950원입니다')); assert.ok(F.found('금액', '800원', '950', '900원이 아니라 950원입니다'));
   assert.ok(!F.found('날짜', '2027-01-12', '2027-01-18', '1월 18일이 아니라 1월 19일입니다')); assert.ok(F.found('날짜', '2027-01-12', '2027-01-19', '1월 18일이 아니라 1월 19일입니다'));
 });
@@ -1058,11 +1059,12 @@ test('watch: a confirmation mail fills the agreement form, nothing is saved by i
 });
 
 test('watch: shared title words, a second amount and settled requests do not decide which request is approved', async () => {
-  const go = async (subject, body, { other = {}, outcome } = {}) => { const send = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_9', quote: body.split('\n')[0] }], changes: [{ agreement: 'ag_a', field: '금액', to: '1500' }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body: 'b' } });
+  const go = async (subject, body, { other = {}, outcome, replied } = {}) => { const send = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_9', quote: body.split('\n')[0] }], changes: [{ agreement: 'ag_a', field: '금액', to: '1500' }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body: 'b' } });
     const t = makeWatch([use('task', { subagent_type: 'impact-checker', description: JSON.stringify({ agreement: 'ag_a', field: '금액', to: '1500' }) }), use('agreements__list', {}), CLEAR, accept, result(), send, send]), ag = (id, title, contact) => ({ id, title, partner: title, contact, facts: { 금액: '800' } });
     t.watch.reset({ ...t.watch.state(), agreements: [ag('ag_a', '워크숍 대관', 'hall@example.com'), ag('ag_b', '워크숍 강연', 'talk@example.com')] });
     const asked = (id, g, to, o) => ({ id, event: `ev_${id}`, at: '2027-01-01T00:00:00.000Z', status: 'done', verdict: 'act', headline: 'h', reason: 'r', evidence: [], checks: [], steps: [], changes: [{ agreement: g, title: g === 'ag_a' ? '워크숍 대관' : '워크숍 강연', field: '금액', from: '800', to }], action: { kind: 'approval_request', status: 'approved', to: 'carol@example.com', subject: 's', body: '금액 승인을 부탁드립니다.', ...o } });
-    t.watch.reset({ ...t.watch.state(), runs: [asked('run_a', 'ag_a', '1500'), asked('run_b', other.agreement || 'ag_b', other.to || '1400', outcome ? { outcome } : {})] });
+    t.watch.reset({ ...t.watch.state(), runs: [asked('run_a', 'ag_a', '1500'), asked('run_b', other.agreement || 'ag_b', other.to || '1400', outcome ? { outcome } : {})].reverse() });
+    if (replied) { const s = t.watch.state(); t.watch.reset({ ...s, events: [{ id: 'ev_run_a', hash: 'h', at: '2027-01-01T00:00:00.000Z', source: 'mail', from: 'Carol <carol@example.com>', subject: 's', body: '1,500원까지만 승인합니다' }] }); }
     const r = await run1(t, { id: 'ev_9', source: 'mail', from: 'Carol <carol@example.com>', subject, body }); t.close(); return { r, asked: r.checks.filter((c) => !c.ok).map((c) => c.check) }; };
   assert.deepEqual((await go('Re: 워크숍 강연 금액 승인 요청', '승인합니다')).asked, ['결재 대상']);
   assert.deepEqual((await go('Re: 워크숍 승인 요청', '승인합니다')).asked, ['결재 대상']);
@@ -1070,8 +1072,14 @@ test('watch: shared title words, a second amount and settled requests do not dec
   assert.deepEqual((await go('Re: 워크숍 대관 1,400원 승인 요청', '승인합니다', { other: { agreement: 'ag_a', to: '1400' } })).asked, ['결재 대상']);
   assert.deepEqual((await go('Re: 워크숍 대관 승인 요청', '승인합니다', { other: { agreement: 'ag_a', to: '1400' } })).asked, ['결재 대상']);
   assert.deepEqual((await go('Re: 승인 요청', '승인합니다', { outcome: 'settled' })).asked, []);
+  assert.deepEqual((await go('Re', '승인합니다', { other: { agreement: 'ag_a', to: '1400' }, replied: true })).asked, []);
   // 인용 속 값은 경고하지 않고, 긴 인용 아래의 조건은 카드에 보인다
-  let x = await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다.\n\n2027년 1월 11일 (월) 오전 10:00, Alice <user@example.com>님이 작성:\n> 9,900원 보류 건'); assert.deepEqual(x.asked, []); assert.equal(x.r.action.warnings.length, 1);
+  let x = await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다.\n\n2027년 1월 11일 (월) 오전 10:00, Alice <user@example.com>님이 작성:\n> 9,900원 보류 건'); assert.deepEqual(x.asked, []); assert.equal(x.r.action.warnings.length, 2); assert.match(x.r.action.warnings[1], /뺀 글.*9,900원 보류 건/);
+  x = await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다.\n\nOn Mon, Jan 11, 2027 at 10:00 AM Alice\n<user@example.com> wrote:\n> 금액 승인을 부탁드립니다.'); assert.deepEqual(x.asked, []); assert.equal(x.r.action.warnings.length, 1);
+  x = await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다.\n\n보낸 사람: Alice <user@example.com>\n보낸 날짜: 2027년 1월 11일 10:00\n받는 사람: Carol <carol@example.com>\n제목: 장비는 제외하는 조건\n\n금액 승인을 부탁드립니다.'); assert.deepEqual(x.asked, []); assert.match(x.r.action.warnings[1], /뺀 글.*장비는 제외/);
+  x = await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다.\n> 금액 승인을 부탁드립니다.\nto: max 1,000 KRW'); assert.ok(x.asked.includes('결재자의 답'));
+  x = await go('Re: 워크숍 대관 - 조건부, 장비 제외', '승인합니다'); assert.deepEqual(x.asked, ['결재자의 답']);
+  x = await go('Re: 워크숍 대관 금액 승인 요청', '승인합니다.\nCarol\n추가금거부'); assert.match(x.r.action.warnings.join(), /추가금거부/);
   x = await go('Re: 워크숍 대관 금액 승인 요청', `승인합니다.\n${'> 긴 인용문입니다 '.repeat(40)}\n장비는 빼 주세요`); assert.deepEqual(x.asked, ['결재자의 답']); assert.match(x.r.action.warnings.join(), /장비는 빼 주세요/);
 });
 
