@@ -55,6 +55,10 @@
     {
       "label": "서버 검증 시험",
       "file": "eval/recheck.json"
+    },
+    {
+      "label": "원문 읽기 시험표(평가용 에이전트 작성)",
+      "file": "eval/expressions-review.json"
     }
   ],
   "requirements": [
@@ -122,22 +126,26 @@
     }
   ],
   "limits": [
-    "승인한 글을 자동으로 발송하지 않습니다. 메일 앱에 채우거나 Gmail 초안으로 저장하며, 보내기는 사용자가 직접 누릅니다.",
+    "승인한 글은 메일 앱이나 Gmail 초안에 채워지며, 보내기는 사용자가 직접 누릅니다.",
     "검증 세트 24건과 정답은 개발자가 직접 작성했습니다. 실제 업무 메일에서의 정확도는 측정하지 않았습니다.",
     "실행 기록과 검증 세트는 강화 전 구성의 결과입니다. 그 뒤 프롬프트 · 도구 · 서버 검증을 바꿨고, 바꾼 구성은 기록 재생과 규칙 시험으로만 확인했습니다. 재생과 저장된 제출문 시험에는 영향 검토의 순서 · 보고 검사를 적용하지 않고, 검토 단계를 채운 시험으로 따로 확인합니다. 기록 c1 은 스킬 · 서브에이전트 적용 전 구성입니다.",
     "결재자의 답이 승인인지 서버가 판정하지 않습니다. 결재자의 문장을 카드에 보여 주고 사용자가 확인합니다.",
     "메일 도메인 인증(SPF · DKIM)은 확인하지 않습니다. 보낸 사람 칸에 주소가 둘 이상이면 보류합니다(캘린더 알림은 경고).",
     "합의 대장은 화면에 입력하거나, 확정 메일을 붙여 넣어 등록합니다. 입력 칸 채우기는 “항목: 값”으로 적힌 줄만 옮기며, 계약서에서 자동으로 뽑지 않습니다.",
-    "장소처럼 글로 적힌 항목은 \"변경\" 같은 말 없이 바뀌면(“이번에는 별관에서 진행합니다”) 서버가 되묻지 못할 수 있습니다. 금액은 원화 정수만 비교합니다. 원문 읽기는 표현 규칙이라 처음 보는 문장에서 틀릴 수 있습니다. 애매하다고 알아챈 표현만 되묻거나 카드에 표시합니다. Gmail 확인과 초안 저장은 가짜 커넥터로만 시험했습니다. 컴퓨터 알림은 macOS 에서 명령 실행까지만 확인했고 Linux 에서는 실행하지 않았습니다."
+    "장소처럼 글로 적힌 항목은 \"변경\" 같은 말 없이 바뀌면(“이번에는 별관에서 진행합니다”) 서버가 되묻지 못할 수 있습니다.",
+    "금액은 원화 정수만 비교합니다. 원문 읽기는 표현 규칙이라 처음 보는 문장에서 틀릴 수 있습니다. 애매하다고 알아챈 표현만 되묻거나 카드에 표시합니다.",
+    "Gmail 확인과 초안 저장은 가짜 커넥터로만 시험했습니다. 컴퓨터 알림은 macOS 에서 명령 실행까지만 확인했고 Linux 에서는 실행하지 않았습니다."
   ],
   "titleEn": "Tyri Personal Agent",
   "limitsEn": [
-    "Approved messages are not sent automatically. They are filled into the mail app or saved as a Gmail draft; the user presses send.",
+    "Approved messages go to the mail app or a Gmail draft. The user presses send.",
     "We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.",
-    "Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the impact-check rules; those are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.",
-    "The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.",
+    "Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Both leave out the order and report rules of the impact check, which are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.",
+    "The server does not decide whether the approver said yes. The user confirms it from the sentence on the card.",
     "Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).",
     "Agreements are entered on screen or by pasting a confirmation mail. The form takes only lines written as \"item: value\". Nothing is extracted from contracts.",
-    "When a worded item such as a place changes without a word like \"change\" (\"this time we meet in the annex\"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card. The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux."
+    "When a worded item such as a place changes without a word like \"change\" (\"this time we meet in the annex\"), the server may not question a silent verdict.",
+    "Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card.",
+    "The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux."
   ]
 }

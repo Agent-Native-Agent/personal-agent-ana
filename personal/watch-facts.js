@@ -1,6 +1,8 @@
 'use strict';
 // 원문에 적힌 금액 · 날짜 · 시각 읽기 — 변경 감시의 서버 검증이 모델의 주장과 원문을 대조할 때 쓴다(모델 호출 없음).
-const flat = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\d{16,}/g, (m) => m.slice(0, 15)).replace(/(?:\d{1,3},){12,}/g, (m) => m.replace(/,/g, ', ')).replace(/\s+/g, ' ').trim();
+const flat = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim();
+// 비정상으로 긴 숫자열은 읽을 때만 줄인다(저장 · 표시하는 값은 그대로)
+const short = (s) => flat(s).replace(/\d{16,}/g, (m) => m.slice(0, 15)).replace(/(?:\d{1,3},){12,}/g, (m) => m.replace(/,/g, ', '));
 const DATE = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$/;
 // 단위 뒤에 올 수 있는 것: 조사 · 공백 · 글의 끝. "부가세"의 부, "대관료"의 대, "불이익"의 불은 단위가 아니다
 const TAIL = "(?=으?로|[이가을를은는도만의](?![가-힣])|이며|이고|이라|이었|인데|입니|입|에서|에(?![가-힣])|까지|부터|보다|씩|정도|짜리|이상|이하|이내|[^가-힣a-z]|$)";
@@ -11,7 +13,7 @@ const CODES = 'usd|eur|jpy|gbp|cny|rmb|cad|aud|nzd|hkd|sgd|twd|chf|thb|inr|vnd|i
 const ABROAD = `(?:(?:미|캐나다|호주|홍콩|싱가포르|싱가폴|대만|뉴질랜드)\\s?)?(?:달러|달라)|불(?=과(?!합|하))|불${TAIL}|유로화?|엔(?=화)|엔${TAIL}|円|元|위안화?|파운드|바트|루피|페소|프랑|리라|동${TAIL}|(?:us\\s)?(?:dollars?|bucks)(?![a-z])|(?:${CODES}|euros?|pounds?(?!\\sof)|yuan|yen)(?![a-z])`;
 const AMOUNT = `(\\d[\\d,]*(?:\\.\\d+)?)\\s*(억|천만|백만|십만|만|천)?(?:\\s*(\\d[\\d,]*)\\s*(천만|백만|만|천))?\\s*(원|won|krw|${ABROAD})?`, BEFORE = new RegExp(`(?:(?<![a-z])(krw|${CODES})|((?:us|ca|a|au|hk|sg|s|nt|nz)?\\$|€|¥|£|₩|미화))\\s*$`, 'i');
 const UNIT = { 천: 1e3, 만: 1e4, 십만: 1e5, 백만: 1e6, 천만: 1e7, 억: 1e8 };
-const SUM = /(금액|합계|총액|총|비용|견적가?|대금|위약금|보증금|잔금|계약금|예산|한도|단가|가격|요금|수수료|[가-힣]료|[가-힣]비|price|total|fee|cost|amount|limit)(은|는|이|가|을|를|도)?\s*[:=]?\s*$/i, unitless = (after) => !/^[-\/]\d|^\s?(번|호)/.test(after);
+const NUMBERED = /(번호|코드|계좌|전화|우편|사번|접수증?|주문|송장|등록|예약|문의|연락처|팩스|\bid|\bno\.?|\btel|\bpin|code|number|#|[-\/.\d_])\s*(은|는|이|가)?\s*[:=]?\s*$/i, SUM = /(금액|합계|총액|총|비용|견적가?|대금|위약금|보증금|잔금|계약금|예산|한도|단가|가격|요금|수수료|[가-힣]료|[가-힣]비|price|total|fee|cost|amount|limit)(은|는|이|가|을|를|도)?\s*[:=]?\s*$/i, unitless = (after) => !/^[-\/_.]\w|^\s?(번|호|화소|픽셀|점)/.test(after);
 // "3,300,000원" "330만 원" "1억 2,000만" "90만" → 숫자. marked: 돈으로 쓴 표시(원 · 만 · 쉼표)가 있는가
 function amountsIn(text) {
   const out = [], re = new RegExp(AMOUNT, 'gi'), t = together(text);
@@ -21,8 +23,8 @@ function amountsIn(text) {
     const lead = BEFORE.exec(t.slice(Math.max(0, m.index - 6), m.index)) || [], before = lead[1] || lead[2], unit = m[5] === '동' && v < 1000 ? '' : m[5], cur = currency(unit) || currency(before), after = t.slice(m.index + m[0].trimEnd().length);
     const thing = !unit && !before && (v >= 1e5 && !m[2] ? COUNT_TIGHT : COUNT).test(after);
     const marked = !thing && !!(unit || (m[2] && m[2] !== '천') || /\d,\d{3}(?!\d)/.test(m[1]) || before);
-    // 쉼표도 "원"도 없는 만 이상의 수: 바로 앞에 금액을 뜻하는 말이 있을 때만 금액 후보로 본다(우편번호 · 회의 ID 제외). 되묻거나 표시할 때만 쓴다
-    const bare = !marked && (thing ? v >= 1e4 && /^\s/.test(after) && /,/.test(m[1]) : /^[1-9]\d{4,8}$/.test(m[1])) && (unitless(after) && SUM.test(t.slice(Math.max(0, m.index - 14), m.index)));
+    // 쉼표도 "원"도 없는 수: 여섯 자리 이상은 번호 · ID · 날짜처럼 보이는 것만 빼고, 다섯 자리는 우편번호가 많아 앞뒤에 금액이나 변경을 뜻하는 말이 있을 때만 후보로 본다. 되묻거나 표시할 때만 쓴다
+    const bare = !marked && (thing ? v >= 1e4 && /^\s/.test(after) && /,/.test(m[1]) : /^[1-9]\d{4,8},?$/.test(m[1])) && unitless(after) && !NUMBERED.test(t.slice(Math.max(0, m.index - 16), m.index)) && !/^20\d\d(0[1-9]|1[0-2])([0-2]\d|3[01])$/.test(m[1]) && (m[1].replace(/,/g, '').length > 5 || SUM.test(t.slice(Math.max(0, m.index - 14), m.index)) || /^\s?(으로|→|을?\s?(청구|적용|인상|인하|조정|변경))/.test(after) || /→\s?$/.test(t.slice(0, m.index)));
     if (Number.isFinite(v)) out.push({ value: Math.round(v), marked, ...(bare ? { bare } : {}), ...(cur ? { cur } : {}) });
   }
   // 한글로 쓴 금액: "구백만 원" "삼천오백원" "일금 삼백만원정" "구백만으로"
@@ -33,7 +35,7 @@ function amountsIn(text) {
 }
 const currency = (x) => (!x ? '' : /^(ca)\$|캐나다/i.test(x) ? 'CAD' : /^(a|au)\$|호주/i.test(x) ? 'AUD' : /^hk\$|홍콩/i.test(x) ? 'HKD' : /^(sg|s)\$|싱가/i.test(x) ? 'SGD' : /^nt\$|대만/i.test(x) ? 'TWD' : /^nz\$|뉴질/i.test(x) ? 'NZD' : /리라/.test(x) ? 'TRY' : /^동/.test(x) ? 'VND' : /^(cad|aud|nzd|hkd|sgd|twd|chf|thb|inr|vnd|idr|myr|mxn|brl|sek|nok|dkk|pln|aed|try)$/i.test(x) ? x.toUpperCase() : /바트/.test(x) ? 'THB' : /루피/.test(x) ? 'INR' : /프랑/.test(x) ? 'CHF' : /페소/.test(x) ? 'PHP' : /파운드|gbp|£|pound/i.test(x) ? 'GBP' : /위안|元|cny|rmb|yuan/i.test(x) ? 'CNY' : /달러|달라|미화|불|usd|\$|dollar|bucks/i.test(x) ? 'USD' : /유로|eur|€/i.test(x) ? 'EUR' : /엔|円|jpy|yen|¥/i.test(x) ? 'JPY' : '');
 // 섞어 쓴 수를 풀어 읽는다: "3백30만" → 330만, "1백50만원" → 150만원, "1，500，000" → 1,500,000
-const together = (text) => flat(text).replace(/，/g, ',').replace(/(?<![\d.,])\d{1,3}(?: \d{3}){2,}(?=\s?(?:원|won|krw))/gi, (m) => m.replace(/ /g, ',')).replace(/(?<![\d.,])(?:(\d{1,2})\s?천\s?)?(?:(\d)\s?백\s?)?(?:(\d{1,2})\s?십?\s?)?만(?=\s?원|\s?으로|[^가-힣]|$)/g, (m, a, b, c) => (a || b ? `${(a || 0) * 1000 + (b || 0) * 100 + (c ? Number(c) * (/십/.test(m) ? 10 : 1) : 0)}만` : m));
+const together = (text) => short(text).replace(/，/g, ',').replace(/(?<![\d.,])\d{1,3}(?: \d{3}){2,}(?=\s?(?:원|won|krw))/gi, (m) => m.replace(/ /g, ',')).replace(/(?<![\d.,])(?:(\d{1,2})\s?천\s?)?(?:(\d)\s?백\s?)?(?:(\d{1,2})\s?십?\s?)?만(?=\s?원|\s?으로|[^가-힣]|$)/g, (m, a, b, c) => (a || b ? `${(a || 0) * 1000 + (b || 0) * 100 + (c ? Number(c) * (/십/.test(m) ? 10 : 1) : 0)}만` : m));
 function hangul(s) {
   let sum = 0, part = 0, d = 0;
   for (const c of s) { const n = '일이삼사오육칠팔구'.indexOf(c) + 1, u = { 십: 10, 백: 100, 천: 1000 }[c]; if (n) d = n; else if (u) { part += (d || 1) * u; d = 0; } else { sum += (part + d || 1) * (c === '만' ? 1e4 : 1e8); part = d = 0; } }
@@ -52,7 +54,7 @@ const amount = (v) => { const a = amountsIn(v); return a.length ? a[0].value : 0
 const MONTHS = 'january february march april may june july august september october november december'.split(' ');
 // 원문에 나온 월 · 일(연도는 없을 수 있음). month 0 = 일만 적힘
 function daysIn(text) {
-  const t = flat(text).toLowerCase(), out = [], add = (m, d) => { if (d >= 1 && d <= 31 && m <= 12) out.push({ m: Number(m), d: Number(d) }); };
+  const t = short(text).toLowerCase(), out = [], add = (m, d) => { if (d >= 1 && d <= 31 && m <= 12) out.push({ m: Number(m), d: Number(d) }); };
   for (const m of t.matchAll(/\b\d{4}[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})\b/g)) add(+m[1], +m[2]);
   for (const m of t.matchAll(/(\d{1,2})월\s*(\d{1,2})일/g)) add(+m[1], +m[2]);
   for (const m of t.matchAll(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?![\d/])/g)) add(+m[1], +m[2]);
@@ -65,7 +67,7 @@ function daysIn(text) {
 const timesIn = (text) => new Set(timeMentions(text).flat());
 // 적힌 시각마다 가능한 값의 목록
 function timeMentions(text) {
-  const t = flat(text).toLowerCase(), list = [];
+  const t = short(text).toLowerCase(), list = [];
   const put = (h, mi, half) => { const out = new Set(); fill(out, h, mi, half); if (out.size) list.push([...out]); };
   const fill = (out, h, mi, half) => { if (h > 24 || mi > 59) return; if (half === 'pm') out.add((h % 12 + 12) * 60 + mi); else if (half === 'am') out.add((h % 12) * 60 + mi); else if (half === '24') out.add(h % 24 * 60 + mi); else { out.add(h % 24 * 60 + mi); if (h < 12) out.add((h + 12) * 60 + mi); } };
   for (const m of t.matchAll(/(오전|오후|저녁|밤|새벽|아침)?\s*(\d{1,2})시(?:\s*(\d{1,2})분|\s*(반))?/g)) put(+m[2], m[4] ? 30 : +(m[3] || 0), m[1] ? (/오후|저녁|밤/.test(m[1]) ? 'pm' : 'am') : '');
@@ -76,13 +78,13 @@ function timeMentions(text) {
 
 // 새 값이 원문에서 확인되는가. 금액은 차액이나 비율로 적은 것도 인정하고, 날짜 · 시각은 바뀐 부분만 본다
 function found(field, from, to, raw) {
-  const text = affirmed(raw);
+  const text = affirmed(short(raw));
   if (isMoney(field, from) || isMoney(field, to)) {
     const a = amountsIn(text).map((x) => x.value), f = amount(from), t = amount(to);
     if (a.includes(t)) return true;
     if (!/추가|인상|인하|할인|더 |올[려리라랐]|내[려리렸]|증액|감액|깎|extra|additional|increase|raise|more|discount|reduc|less/i.test(flat(text))) return false;   // 차액으로 볼 말이 없으면 총액으로 읽는다
     if (a.some((x) => x > 0 && Math.abs(f - t) === x)) return true;
-    return [...flat(text).matchAll(/(\d+(?:\.\d+)?)\s*(?:%|퍼센트|프로)/g)].some((m) => [1 + m[1] / 100, 1 - m[1] / 100].some((k) => Math.round(f * k) === t));
+    return [...short(text).matchAll(/(\d+(?:\.\d+)?)\s*(?:%|퍼센트|프로)/g)].some((m) => [1 + m[1] / 100, 1 - m[1] / 100].some((k) => Math.round(f * k) === t));
   }
   const n = DATE.exec(flat(to)), o = DATE.exec(flat(from));
   if (n) {
@@ -103,7 +105,7 @@ function lacking(from, to, text) {
 }
 const NOT_KO = '(?:이|가|은|는)?\\s?(?:아닌(?!가)|아니라|아니고|아니며|아니었|아님|말고|대신)';
 // 부정한 말이거나, 같은 구절에서 뒤집거나 정정한 말("30명으로 안내드렸으나 40명", "30명에서 40명으로"). 문장을 다 이해하지 못하므로 막지 않고 되묻는 데만 쓴다
-const TURNED = new RegExp(`^(?:${NOT_KO}|\\s?에서\\s[^.\\n]{1,20}?(?:으로|로)\\s?(?:변경|옮|바꾸|바꿔|바뀌|늘|줄|이동|조정|전환)|\\s?(?:→|->)|\\s?[xX×](?![a-z])|(?!\\s?(?:으로|로)\\s?(?:변경|확정|결정|정해|정했|옮))[^.,\\n]{0,14}?(?:[했렸었였]으나|[했렸었였]지만|[했렸었였]는데|오기|오타|취소|정정|없어|불가|어렵|어려)|\\s(?:is|are)\\s(?:not|no longer|unavailable))`);
+const TURNED = new RegExp(`^(?:${NOT_KO}|\\s?에서\\s[^.\\n]{1,20}?(?:으로|로)\\s?(?:변경|옮|바꾸|바꿉|바꿔|바뀌|바뀝|늘|줄|이동|조정|전환)|\\s?(?:→|->)|\\s?[xX×](?![a-z])|(?!\\s?(?:으로|로)\\s?(?:변경|확정|결정|정해|정했|옮)(?![^.\\n]{0,30}(?:다시|취소|철회|되돌|원래대로)))[^.,\\n]{0,14}?(?:[했렸었였]으나|[했렸었였]지만|[했렸었였]는데|오기|오타|취소|정정|없어|불가|어렵|어려)|\\s(?:is|are)\\s(?:not|no longer|unavailable))`);
 // 띄어쓰기와 천 단위 쉼표는 무시하되, 숫자와 영문은 앞뒤가 끊긴 곳에서만 같은 말로 본다("130명" 속의 "30명"은 다른 값)
 function places(v, text) {
   const t = flat(v).toLowerCase().replace(/(?<=\d),(?=\d{3})/g, ''), all = flat(text).toLowerCase(), parts = [];
@@ -113,7 +115,7 @@ function places(v, text) {
   const first = parts[0][0], last = parts.at(-1)[0];
   const re = new RegExp(`${/\d/.test(first) ? '(?<!\\d|\\d[.,])' : /[a-z]/.test(first) ? '(?<![a-z])' : ''}${body}${/\d/.test(last) ? '(?!\\d|[.,]\\d)' : /[a-z]/.test(last) ? '(?![a-z])' : ''}`, 'g');
   return [...all.matchAll(re)].map((m) => { const pre = all.slice(0, m.index), post = all.slice(m.index + m[0].length);
-    return { denied: TURNED.test(post) || /\b(not|no longer|instead of|rather than)\s(at |in |the )*$|\(구\s?$/.test(pre) || (/\bfrom\s(the )?$/.test(pre) && /^\sto\s/.test(post)),
+    return { denied: TURNED.test(post) || /\b(not|no longer|instead of|rather than)\s(at |in |the )*$|\(구\s?$|\(변경 ?전\)\s?$|\((was|formerly)\s$/.test(pre) || (/\bfrom\s(the )?$/.test(pre) && /^\sto\s/.test(post)),
       joined: (/[가-힣]/.test(first) && /[가-힣a-z0-9]$/.test(pre) && !/[은는이가을를로]$/.test(pre)) || (/^\d+\s?(분|일|주|개월)/.test(t) && /\d\s?(시간?|일|주|개월|년)\s?$/.test(pre)) || (/^\d+\s?층/.test(t) && /지하\s?$/.test(pre)) || /^-\s?[a-z0-9]/.test(post) }; });   // "신별관"의 별관, "1시간 20분"의 20분, "Hall A-2"의 Hall A
 }
 const stands = (v, text) => !flat(v) || places(v, text).length > 0;
@@ -146,17 +148,29 @@ const declines = (s) => /반려|거절|불허|불가|보류|(승인|허가|결�
 
 // 답 전체가 승인인가. 인사 · 승인 표현 · 요청한 금액(known)을 지우고 다른 말이 남으면 아니라고 본다.
 // 막을 낱말을 늘리지 않고 통과할 말만 정한다: 처음 보는 표현은 되묻고 카드에 표시된다
-const DONE = '(?:합니다|했습니다|했어요|했음|하겠습니다|할게요|할께요|해요|함|합시다|완료했습니다|완료되었습니다|완료됐습니다|완료|되었습니다|됐습니다|드립니다|드려요|입니다|이요|이에요)';
-const DO = '(?:하세요|하시죠|하시지요|하십시오|하시면 ?됩니다|하셔도 ?됩니다|해도 ?됩니다|하죠|하자|합시다|할게요|해 ?주세요|해 ?주십시오|부탁합니다|부탁드립니다|부탁드려요|바랍니다|시켜 ?주세요|시키세요|시키시죠)';
-const YES = new RegExp(`(?:(?:(?:집행|최종) ?)?(?:승인|허가|결재|재가|컨펌|동의|확정)(?:을|를)? ?(?:처리 ?)?${DONE}?|(?:계약 ?)?(?:진행|집행)(?:을|를)? ?${DO}?|(?:그대로|이대로|그렇게) ?(?:진행 ?)?(?:${DO}|가시죠|가죠|갑시다)|(?:그|이|요청하신|말씀하신) ?금액(?:으로|에) ?(?:진행 ?)?${DO}|그러세요|그러시죠|그러시지요|그러죠|그러자|좋습니다|좋아요|좋네요|괜찮습니다|괜찮아요|문제 ?없습니다|문제 ?없어요|문제 ?되지 않으니|(?:이의|이견) ?없습니다|오케이(?:입니다)?|ㅇㅋ|콜|(?:i )?approved?(?: this| it)?|go ahead|proceed|sounds good|looks good(?: to me)?|fine(?: with me| by me)?|(?:i )?agreed?)`, 'gi');
-const POLITE = /안녕하세요|안녕하십니까|감사합니다|고맙습니다|수고하세요|수고하셨습니다|수고 많으셨습니다|확인했습니다|확인했고|검토했습니다|검토했고|검토 ?결과|검토 ?잘 ?했네요|잘 ?봤습니다|알겠습니다|내일 ?봬요|내일 ?뵙겠습니다|(?:말씀하신|요청하신) ?대로|원안대로|요청하신 ?건은?|올리신 ?건은?|해당 ?건은?|이번 ?건은?|이번엔|thank you|thanks|hello|hi\b/gi, NOD = /(?<![가-힣a-z])(?:네+|넵|넹|예|응|ok|okay|yes|yep)(?![가-힣a-z])/gi;
-function approves(s, known = []) {
-  let t = flat(s).toLowerCase().replace(/[’]/g, "'"); if (!t || t.length > 200 || t.includes('?')) return false;
-  for (const m of [...t.matchAll(/\d[\d,.]*\s?(?:억|천만|백만|만|천)?\s?원?(?:으로|에|을|를)?/g)].reverse()) { const a = amountsIn(m[0]); if (a.length === 1 && !a[0].cur && known.includes(a[0].value)) t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`; }
-  t = t.replace(/(?<![a-z])please(?![a-z])/g, ' '); const only = (x) => !x.replace(/[\s.,!~·:()ㅎㅋ^]+/g, '');
+const DONE = '(?:합니다|했습니다|하였습니다|했어요|했음|하겠습니다|드리겠습니다|할게요|할께요|해요|함|합시다|완료했습니다|완료되었습니다|완료됐습니다|완료|되었습니다|됐습니다|드립니다|드려요|입니다|이요|이에요)';
+const DO = '(?:하세요|하시죠|하시지요|하십시오|하시면 ?됩니다|하셔도 ?됩니다|해도 ?됩니다|해도 ?좋습니다|하셔도 ?좋습니다|하죠|하자|합시다|할게요|해 ?주세요|해 ?주십시오|부탁합니다|부탁드립니다|부탁드려요|바랍니다|시켜 ?주세요|시키세요|시키시죠)';
+const YES = new RegExp(`(?:(?:(?:집행|최종|변경|결재) ?)?(?:승인|허가|결재|재가|컨펌|동의|확정)(?:을|를)? ?(?:처리 ?)?${DONE}|(?:집행 ?)?(?:승인|허가|컨펌|동의)(?! ?(?:검토|확인|결과|요청|대기|여부))|(?:계약 ?)?(?:진행|집행)(?:을|를)? ?${DO}?|(?:그렇게 ?)?처리 ?${DO}|(?:그대로|이대로|그렇게) ?(?:진행 ?)?(?:${DO}|가시죠|가죠|갑시다)|(?:그|이|요청하신|말씀하신) ?금액(?:으로|에) ?(?:진행 ?)?${DO}|그러세요|그러시죠|그러시지요|그러죠|그러자|좋습니다|좋아요|좋네요|괜찮습니다|괜찮아요|문제 ?없습니다|문제 ?없어요|문제 ?되지 않으니|(?:이의|이견) ?없습니다|오케이(?:입니다)?|ㅇㅋ|콜|(?:i )?approved?(?: this| it| the change)?|go ahead|proceed|sounds good|looks good(?: to me)?|fine(?: with me| by me)?|(?:i )?agreed?)`, 'gi');
+const POLITE = /안녕하세요|안녕하십니까|감사합니다|고맙습니다|수고하세요|수고하셨습니다|수고 많으셨습니다|확인했습니다|확인했고|검토했습니다|검토했고|검토 ?결과|검토 ?잘 ?했네요|잘 ?봤습니다|알겠습니다|좋은 ?(?:하루|주말|저녁) ?(?:되세요|보내세요)|고생하셨습니다|고생 많으셨습니다|best regards|kind regards|regards|내일 ?봬요|내일 ?뵙겠습니다|(?:말씀하신|요청하신) ?대로|원안대로|(?:결재 ?)?(?:올리신|요청하신)(?: ?건은?)?|해당(?: ?건은?)?|이번엔|이번(?: ?건은?)?|thank you|thanks|hello|hi\b/gi, NOD = /(?<![가-힣a-z])(?:네+|넵|넹|예|응|ok|okay|yes|yep)(?![가-힣a-z])/gi;
+const ROLE = /^(?:[가-힣a-z]{1,12}\s?){0,2}(?:팀|부|실|본부|센터|그룹|지점|이사|부장|차장|과장|대리|팀장|실장|본부장|대표|사원|매니저|주식회사|\(주\)|inc\.?|ltd\.?|team|manager|director|ceo|cfo)$/i;
+// 답장에서 새로 쓴 부분만 남긴다: 인용한 앞 메일, 휴대전화 문구, 끝의 서명(등록된 이름으로 시작하는 줄과 그 아래의 부서 · 직함 · 연락처)
+function ownWords(s, names = []) {
+  const lines = String(s || '').normalize('NFC').slice(0, 40000).split(/\r?\n/).map((l) => flat(l)), cut = lines.findIndex((l) => /^>|(님이|님께서).{0,30}(작성|쓴|보낸)|^on .{4,80} wrote:|^-{2,}\s*(original|원본|forwarded|전달)|^(보낸 ?사람|from)\s?:/i.test(l));
+  let own = (cut < 0 ? lines : lines.slice(0, cut)).filter((l) => !/^(나의 |내 )?(iphone|galaxy|갤럭시|아이폰)\S*( \S+)?(에서 보냄|에서 보낸 메일)|^sent from my /i.test(l));
+  const name = (l) => names.some((n) => n.length > 1 && l.toLowerCase().startsWith(n.toLowerCase()) && /^[\s,.]*(?:[a-z가-힣]{1,10})?\s?(드림|올림|배상|과장|부장|이사|팀장|대표|대리)?[\s.]*$/i.test(l.slice(n.length)));
+  const at = own.findIndex((l, i) => i > 0 && name(l)); if (at > 0 && own.slice(at + 1).every((l) => !l || ROLE.test(l) || (/^[^가-힣]*$/.test(l) && /@|\d{3,}|^https?:|^www\./.test(l)))) own = own.slice(0, at);
+  return own.join('\n');
+}
+function approves(s, known = [], names = []) {
+  let t = flat(ownWords(s, names)).toLowerCase().replace(/[’]/g, "'").replace(/^[가-힣a-z .]{1,14}님(?:[,.]\s?|(?= 안녕))/, ' ');
+  if (!t || t.length > 200 || t.includes('?')) return false;
+  for (const m of [...t.matchAll(/\d[\d,.]*\s?(?:억|천만|백만|만|천)?\s?(?:원|won)?(?:으로|에|을|를)?/g)].reverse()) { const a = amountsIn(m[0]); if (a.length === 1 && !a[0].cur && known.includes(a[0].value)) t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`; }
+  t = t.replace(/(?<![a-z])(?:please|with)(?![a-z])/g, ' '); const only = (x) => !x.replace(/[\s.,!~·:()ㅎㅋ^]+/g, '');
   if (only(t.replace(NOD, ''))) return true;   // "네" "ok" 한마디
   let yes = 0; const rest = t.replace(POLITE, ' ').replace(YES, () => { yes += 1; return ' '; }).replace(NOD, ' ');
-  return yes > 0 && only(rest);
+  if (!yes) return false;
+  let left = rest; for (const n of names.map((x) => flat(x).toLowerCase()).filter((x) => x.length > 1).sort((p, q) => q.length - p.length)) left = left.split(n).join(' ');   // 등록된 이름 · 합의 제목
+  return only(left.replace(/(^|\s)(님|건|변경 ?건)(은|을|는)?(?=[\s,.]|$)/g, ' '));
 }
 
 // 상대에게 요청하는 문장과 나머지(사용자가 말하거나 약속하는 문장)를 나눈다
@@ -175,21 +189,40 @@ const claimsIn = (v) => /(니다|세요|시오|할 것|하라|해라|마라)(?![
 const claimLike = (v) => flat(v).length > 6 && (/(됨|완료|않음|불필요|무방|(문제|충돌|겹침|이상|변경) ?없음)(?=[\s.,;)]*$|[.,;)])|\b(approved|no (conflict|collision|problem)s?|collisions?)\b/i.test(flat(v)) || /([가-힣)]|[a-z]{4})[.;:](?=\s)/i.test(flat(v)));
 // 합의 항목이 바뀐다는 말. "변경 없음" "변경되지 않습니다"처럼 변경을 부정하는 말만 뺀다
 const changeTalk = (s) => /변경|변동|바뀌|바뀐|바꿉|바꾸|옮기|옮깁|옮겨|대신|하게 되었|하게 됐|change|move|instead/i.test(flat(s).replace(/(변경|변동|바뀌|바뀐|바꾸)(되지|하지|되는|하는|된|될|할|지)?(은|이|는|도)?\s?((사항|내용|점|것|부분|계획|예정)(은|이|는|도)?)?\s?(없|않|아닙|아니)[가-힣]*|no changes?|not (been )?(changed?|moved?)|unchanged/gi, ''));
-// 확정 메일에서 합의 초안을 만든다(모델 호출 없음): "항목: 값"으로 적힌 줄만 옮기고 나머지는 사용자가 채운다. 저장은 사용자가 누른다
+// 확정 메일에서 합의 초안을 만든다(모델 호출 없음): "항목: 값"으로 적힌 줄과 표만 옮긴다. 옮기지 않은 줄은 left, 형식을 확인할 항목은 check 로 알려 주고 저장은 사용자가 누른다
 function draftAgreement(mail) {
-  const out = { title: '', partner: '', contact: '', facts: {} }, skip = /^(from|to|cc|bcc|date|sent|reply-to|보낸 ?사람|받는 ?사람|참조|날짜|보낸 ?날짜|전화|연락처|휴대폰|팩스|주소|홈페이지|담당자?|문의|계좌.*|사업자.*|tel|phone|fax|mobile|https?)$/i;
-  const day = (v) => { const m = /(\d{4})\s?[년.\/-]\s?(\d{1,2})\s?[월.\/-]\s?(\d{1,2})\s?일?/.exec(v); return m && Number(m[2]) <= 12 && Number(m[3]) <= 31 ? { iso: `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`, rest: v.replace(m[0], ' ').replace(/\([월화수목금토일a-z]{1,3}\)/i, ' ') } : null; };
-  const clock = (x) => { const m = /^\s*(오전|오후|am|pm)?\s*(\d{1,2})(?::(\d{2})|시(?:\s?(\d{1,2})분)?)\s*$/i.exec(x); if (!m) return ''; let h = Number(m[2]); const pm = /오후|pm/i.test(m[1] || ''); if (pm && h < 12) h += 12; if (/오전|am/i.test(m[1] || '') && h === 12) h = 0; return h < 24 ? `${String(h).padStart(2, '0')}:${(m[3] || m[4] || '0').padStart(2, '0')}` : ''; };
-  for (const raw of String(mail || '').normalize('NFC').slice(0, 20000).split(/\r?\n/)) {
-    const m = /^[\s>*•·\-–]*([^:：]{1,20}?)\s*[:：]\s*(\S.*)$/.exec(raw); if (!m) continue;
-    const k = flat(m[1]), v = flat(m[2]).slice(0, 200);
+  const out = { title: '', partner: '', contact: '', facts: {}, left: [], check: [] }, rows = [];
+  const header = /^(to|cc|bcc|sent|reply-to|받는 ?사람|참조|보낸 ?날짜)$/i, drop = /^(전화|연락처|휴대폰|팩스|담당자?|문의|비고|참고|예금주|사업자.*|.*계좌.*|이메일|메일|홈페이지|웹 ?사이트|tel|phone|fax|mobile|e-?mail|web(site)?|https?|note)$/i, isDay = /^(날짜|일자|행사일|date|day)$/i, isTime = /^(시간|시각|time)$/i;
+  const real = (y, m, d) => { const x = new Date(Date.UTC(+y, +m - 1, +d)); return x.getUTCMonth() === +m - 1 && x.getUTCDate() === +d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : ''; };
+  const day = (v) => { let m = /(\d{4})\s?[년.\/-]\s?(\d{1,2})\s?[월.\/-]\s?(\d{1,2})\s?[일.]?/.exec(v), iso = m && real(m[1], m[2], m[3]);
+    if (!m) { m = /\b([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})\b/i.exec(v); const k = m ? MONTHS.findIndex((x) => x.startsWith(m[1].toLowerCase())) : -1; iso = k >= 0 ? real(m[3], k + 1, m[2]) : ''; }
+    return iso ? { iso, rest: v.replace(m[0], ' ').replace(/\(?\s?[월화수목금토일](요일)?\s?\)|\((mon|tue|wed|thu|fri|sat|sun)[a-z]*\)/i, ' ') } : null; };
+  const clock = (x, pm) => { const m = /^\s*(오전|오후|am|pm)?\s*(\d{1,2})(?::(\d{2})|시(?:\s?(\d{1,2})분)?)?\s*(am|pm)?\s*$/i.exec(x); if (!m || (!m[3] && !/시/.test(x) && !m[5])) return null; let h = +m[2]; const half = (m[1] || m[5] || '').toLowerCase(), late = /오후|pm/.test(half) || (!half && pm && h < 12); if (late && h < 12) h += 12; if (/오전|am/.test(half) && h === 12) h = 0; return h < 24 && +(m[3] || 0) < 60 ? { t: `${String(h).padStart(2, '0')}:${(m[3] || m[4] || '0').padStart(2, '0')}`, pm: /오후|pm/.test(half) } : null; };
+  // "13:00~18:00" "오후 1시~6시" → [시작, 종료]. 종료가 앞서면 읽지 못한 것으로 본다
+  const span = (x) => { const p = x.replace(/까지\s*$/, '').split(/\s?(?:~|–|부터| - )\s?/); if (p.length > 2) return null; const a = clock(p[0]), b = p.length === 2 ? clock(p[1], a && a.pm) : null; return !a || (p.length === 2 && (!b || b.t <= a.t)) ? null : [a.t, b && b.t]; };
+  const put = (k, v) => { if (out.facts[k] !== undefined || Object.keys(out.facts).length >= 20) out.left.push(`${k}: ${v}`); else out.facts[k] = v; };
+  let body = false;
+  for (const raw of String(mail || '').normalize('NFC').slice(0, 20000).split(/\r?\n/).slice(0, 400)) {
+    const line = flat(raw.replace(/\t+/g, ' \u0001 ')).slice(0, 400); if (!line) { if (out.title || out.contact) body = true; continue; } if (line.startsWith('>')) continue;
+    const t = line.replace(/^(?:[*•·\-–■□◆◇○●▶▷※]|\d{1,2}[.)]|[①-⑳])\s*/, ''), cells = t.includes('\u0001') ? t.split('\u0001') : /^\|.*\|$/.test(t) ? t.slice(1, -1).split('|') : null;
+    const m = cells ? (cells.length === 2 ? [0, cells[0], cells[1]] : null) : /^\[([^\[\]:]{1,20})\]\s*(\S.*)$/.exec(t) || /^([^:：]{1,20}?)\s?[:：]\s?(\S.*)$/.exec(t); if (!m) continue;
+    const k = flat(m[1]), v = flat(m[2]).replace(/(으로|로)\s?(확정|변경|결정|조정)[가-힣]*\.?$/, '').slice(0, 200); if (!k || !v || /^[-:\s]+$/.test(v) || (cells && /^(내용|값|value)$/i.test(v))) continue;
     if (/^(from|보낸 ?사람)$/i.test(k)) { if (!out.contact && addresses(v).length === 1) { out.contact = emailOf(v); out.partner = flat(v.replace(/<[^>]*>/, '').replace(/["“”]/g, '')); if (out.partner.includes('@')) out.partner = ''; } continue; }
     if (/^(subject|제목)$/i.test(k)) { if (!out.title) out.title = v.replace(/^((re|fw|fwd|회신|전달)\s?:\s?|\[[^\]]*\]\s?)+/i, '').slice(0, 80); continue; }
-    if (skip.test(k) || /\d{1,2}$/.test(k) || Object.keys(out.facts).length >= 12 || out.facts[k] !== undefined) continue;
-    const d = day(v);
-    if (d) { const span = d.rest.split(/~|–|부터/), a = clock(span[0]), b = span.length === 2 ? clock(span[1].replace(/까지\s*$/, '')) : ''; if (span.length === 2 && a && b) { out.facts.시작 = `${d.iso} ${a}`; out.facts.종료 = `${d.iso} ${b}`; continue; } if (!d.rest.replace(/[\s.]/g, '')) { out.facts[k] = d.iso; continue; } if (span.length === 1 && a) { out.facts[k] = `${d.iso} ${a}`; continue; } }
-    out.facts[k] = v;
+    if (header.test(k) || (!body && isDay.test(k) && (out.contact || out.title) && !rows.length)) continue;   // 메일 머리의 날짜
+    if (/\d{1,2}$/.test(k) && /^\d{2}/.test(v)) continue;   // 문장 속 "10:30"
+    if (drop.test(k) || /→|->/.test(v) || amountsIn(v).filter((a) => a.marked).length > 1) { out.left.push(`${k}: ${v}`); continue; }
+    rows.push([k, v]);
   }
-  return out;
+  const dates = rows.filter(([k, v]) => isDay.test(k) && day(v)), times = rows.filter(([k, v]) => isTime.test(k) && span(v)), joined = dates.length === 1 && times.length === 1 && !flat(day(dates[0][1]).rest).replace(/[\s.]/g, '');
+  for (const [k, v] of rows) {
+    if (joined && isTime.test(k)) continue;
+    const d = day(v), hours = joined && isDay.test(k) ? span(times[0][1]) : d && span(d.rest);
+    if (d && hours && hours[1]) { put('시작', `${d.iso} ${hours[0]}`); put('종료', `${d.iso} ${hours[1]}`); }
+    else if (d && hours) put(k, `${d.iso} ${hours[0]}`);
+    else if (d && !d.rest.replace(/[\s.]/g, '')) put(k, d.iso);
+    else { put(k, v); if (daysIn(v).some((x) => x.m) || timeMentions(v).length) out.check.push(k); }
+  }
+  out.left = [...new Set(out.left)].slice(0, 12); return out;
 }
-module.exports = { draftAgreement, siblings, approves, stands, claimsIn, claimLike, changeTalk, lacking, splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };
+module.exports = { draftAgreement, ownWords, siblings, approves, stands, claimsIn, claimLike, changeTalk, lacking, splitMessage, noDeadlines, viaCalendar, flat, isMoney, amount, amountsIn, daysIn, timesIn, found, unknownValues, emailOf, addresses, disguised, declines };

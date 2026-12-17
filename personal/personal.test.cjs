@@ -972,6 +972,10 @@ test('watch: the impact report is structured; collisions add up over separate ch
   r = await go([T('금액', '900'), look, impact({ with: 'ag_a', kind: 'limit', detail: '총예산 850 초과' }), T('시작', '15:00'), look, CLEAR, accept, result(), send, send]);   // 한도 이내인데 limit 으로 분류한 충돌은 버리지 않는다
   assert.equal(r.verdict, 'act', r.reason); assert.ok(r.checks.some((c) => c.check === '충돌 확인' && !c.ok));
   r = await go([T('금액', '900'), look, text(''), text('no collisions'), T('금액', '900'), look, text('ok'), text('ok'), T('금액', '900'), look, text('ok'), text('ok'), send, send]); assert.equal(r.verdict, 'hold'); assert.match(r.reason, /영향 검토/);
+  // 한도를 넘는 변경: "한도"라는 말이 들어 있어도 기준과의 충돌은 모두 경고하고, limit 으로 분류한 항목은 참고로 남긴다
+  const ask = use('read_file', { file_path: '/skills/request-approval/SKILL.md' }), over = act([['금액', '1500']], 'approval_request', 'b', ['1500원'], { action: { kind: 'approval_request', to: 'carol@example.com', subject: 's', body: 'b' } }), five = Array.from({ length: 7 }, (_, i) => ({ with: 'criterion', kind: 'criterion', detail: `내 기준: 참석 인원 한도 ${i}번을 넘는다` }));
+  const big = makeWatch([T('금액', '1500'), look, impact(...five, { with: 'criterion', kind: 'limit', detail: '한도 1,000원 초과이고 평일 행사는 안 된다' }), ask, result(), over, over]); set(big); r = await run1(big, ev('ev_1', '금액 1500원')); big.close();
+  assert.equal(r.verdict, 'act', r.reason); assert.equal(r.action.warnings.filter((w) => /참석 인원 한도/.test(w)).length, 5); assert.match(r.action.warnings.join(), /외 2건/); assert.match(r.action.limits.join(), /평일 행사/);
   // 문장으로 답해도 그 자리에서 다시 요구하면 검토를 처음부터 하지 않는다
   r = await go([use('task', { subagent_type: 'impact-checker', description: both.map(([field, to]) => JSON.stringify({ agreement: 'ag_a', field, to })).join('\n') }), look, text('no collisions'), CLEAR, accept, result(), send]); assert.equal(r.verdict, 'act', r.reason); assert.equal(r.steps.filter((x) => x.tool === 'task').length, 1);
   // 틀린 형식을 되풀이하면 세 번에서 멈춘다
@@ -1012,7 +1016,7 @@ test('watch: part of a number or a word is not the value; currencies and counts 
 });
 
 test('watch: amounts, values and approvals are read as the table of expressions says', () => {
-  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.review(); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 29, JSON.stringify(v.wrong)); assert.equal(v.taken, 0);   // 승인이 아닌 답을 승인으로 읽지 않는다
+  const X = require('../submissions/langchain-personal-agent-2026/eval/expressions.cjs'), v = X.review(); assert.deepEqual(X.check().wrong, []); assert.ok(v.wrong.length <= 33, JSON.stringify(v.wrong)); assert.equal(v.taken, 0);   // 승인이 아닌 답을 승인으로 읽지 않는다
   const F = require('./watch-facts.js'); assert.ok(!F.found('금액', '800원', '900', '900원이 아니라 950원입니다')); assert.ok(F.found('금액', '800원', '950', '900원이 아니라 950원입니다'));
   assert.ok(!F.found('날짜', '2027-01-12', '2027-01-18', '1월 18일이 아니라 1월 19일입니다')); assert.ok(F.found('날짜', '2027-01-12', '2027-01-19', '1월 18일이 아니라 1월 19일입니다'));
 });
@@ -1038,12 +1042,27 @@ test('watch: what the rules cannot read is shown, not passed over in silence', a
 test('watch: a confirmation mail fills the agreement form, nothing is saved by itself', () => {
   const { draftAgreement: d, approves, unknownValues } = require('./watch-facts');
   assert.deepEqual(d('From: "Riverside Hall" <hall@example.com>\nSubject: Re: [안내] 워크숍 대관 확정\n\n안녕하세요, 아래와 같이 확정되었습니다.\n- 금액: 2,400,000원\n- 일시: 2027년 1월 15일(금) 오후 1시 ~ 18:00\n- 장소: 3층 세미나홀\n- 납품일: 2027. 1. 12.\n전화: +1-555-0100\n내일 10:30에 전화드리겠습니다'),
-    { title: '워크숍 대관 확정', partner: 'Riverside Hall', contact: 'hall@example.com', facts: { 금액: '2,400,000원', 시작: '2027-01-15 13:00', 종료: '2027-01-15 18:00', 장소: '3층 세미나홀', 납품일: '2027-01-12' } });
+    { title: '워크숍 대관 확정', partner: 'Riverside Hall', contact: 'hall@example.com', facts: { 금액: '2,400,000원', 시작: '2027-01-15 13:00', 종료: '2027-01-15 18:00', 장소: '3층 세미나홀', 납품일: '2027-01-12' }, left: ['전화: +1-555-0100'], check: [] });
+  assert.deepEqual(d('날짜: 2027년 1월 15일\n시간: 오후 1시~6시\n■ 금액: 2,700,000원 → 2,400,000원\n송장 번호: 1234567812345678\n마감: 2027-02-31\n> 장소: 옛 장소'), { title: '', partner: '', contact: '', facts: { 시작: '2027-01-15 13:00', 종료: '2027-01-15 18:00', '송장 번호': '1234567812345678', 마감: '2027-02-31' }, left: ['금액: 2,700,000원 → 2,400,000원'], check: ['마감'] });
+  const s0 = Date.now(); d(' '.repeat(20000) + 'x'); assert.ok(Date.now() - s0 < 1000);
   assert.deepEqual(d('안녕하세요').facts, {}); assert.deepEqual(d(null).facts, {});
   for (const s of ['할인받고 진행하세요', '승인합니다 (장비 미포함 기준)', '네, 다른 업체로 진행하세요', 'Go ahead and cancel it', '휴가 승인했습니다', '2,800,000원으로 승인합니다']) assert.equal(approves(s, [3300000]), false, s);
-  for (const s of ['네, 3,300,000원으로 승인합니다. 감사합니다.', 'Yes, approved. Go ahead.', '네']) assert.equal(approves(s, [3300000]), true, s);
+  for (const s of ['네, 3,300,000원으로 승인합니다. 감사합니다.', 'Yes, approved. Go ahead.', '네', '승인합니다.\n\nCarol Kim\n재무팀 이사\n+1-555-0100', 'Alice님, 대관 건 승인합니다.\n\n> 장비를 빼면 승인합니다', 'Approved.\n\nSent from my iPhone']) assert.equal(approves(s, [3300000], ['Carol', 'Alice', '대관']), true, s);
+  for (const s of ['승인합니다.\n\nCarol\n단, 장비는 제외', '인쇄 건 승인합니다', '결재 검토했습니다', '결재', '대표님 결재 완료되어야 합니다']) assert.equal(approves(s, [3300000], ['Carol', 'Alice', '대관']), false, s);
   assert.deepEqual(unknownValues('센텀로 55, 48058\n회의 ID 845 221 903\n101동 2층', []), []); assert.deepEqual(unknownValues('위약금 9000000 지급하겠습니다', []), ['9000000']);
   const t0 = Date.now(); unknownValues('1,'.repeat(20000), [], true); unknownValues('9'.repeat(40000), [], true); assert.ok(Date.now() - t0 < 1500);
+});
+
+test('watch: an approval counts for the request it names, findings are listed one by one', async () => {
+  const two = async (subject, body) => { const send = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_9', quote: body }], changes: [{ agreement: 'ag_a', field: '금액', to: '1500' }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body: 'b' } });
+    const t = makeWatch([result(), send, send, send]), ag = (id, title, contact) => ({ id, title, partner: title, contact, facts: { 금액: '800' } });
+    t.watch.reset({ ...t.watch.state(), profile: { ...t.watch.state().profile, who: 'Alice', approver: 'Carol (carol@example.com)', approvalLimit: 1000 }, agreements: [ag('ag_a', '워크숍 대관', 'hall@example.com'), ag('ag_b', '교재 인쇄', 'print@example.com')] });
+    const st = t.watch.state(), asked = (id, g, to) => ({ id, event: `ev_${id}`, at: '2027-01-01T00:00:00.000Z', status: 'done', verdict: 'act', headline: 'h', reason: 'r', evidence: [], checks: [], steps: [], changes: [{ agreement: g, title: g === 'ag_a' ? '워크숍 대관' : '교재 인쇄', field: '금액', from: '800', to }], action: { kind: 'approval_request', status: 'approved', to: 'carol@example.com', subject: 's', body: 'b' } });
+    t.watch.reset({ ...st, runs: [asked('run_a', 'ag_a', '1500'), asked('run_b', 'ag_b', '1400')] });
+    const r = await run1(t, { id: 'ev_9', source: 'mail', from: 'Carol <carol@example.com>', subject, body }); t.close(); return r; };
+  let r = await two('Re: 교재 인쇄 승인 요청', '승인합니다'); assert.ok(r.checks.some((c) => c.check === '결재 대상' && !c.ok), JSON.stringify(r.checks));
+  r = await two('Re: 승인 요청', '승인합니다'); assert.ok(r.checks.some((c) => c.check === '결재 대상' && !c.ok));
+  r = await two('Re: 워크숍 대관 승인 요청', '승인합니다'); assert.ok(!r.checks.some((c) => c.check === '결재 대상'));
 });
 
 test('watch: the checker conversation only grows, whatever goes wrong in between', async () => {

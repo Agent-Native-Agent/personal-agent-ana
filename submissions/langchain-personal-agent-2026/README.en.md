@@ -75,7 +75,7 @@ npm ci
 # The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
-# Reading amounts, values and approvals in the original: 101 regression sentences of ours and two tables by a review agent (first run: 40 of 132, then 93 of 134; after the fixes 29 are still read differently and are listed)
+# Reading amounts, values and approvals in the original: 101 regression sentences of ours and three tables by a review agent (first run: 40 of 132, 93 of 134, 73 of 106; after the fixes 33 are still read differently and are listed)
 node submissions/langchain-personal-agent-2026/eval/expressions.cjs
 # Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
@@ -122,7 +122,7 @@ Three people (work, daily life, study), 24 cases. The expected verdicts were com
 
 We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct.
 
-After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the impact-check rules** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read agreements, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model. The check result is fixed too (no collision for acceptances, a collision for the rest), so this test only shows that correct proposals are not blocked.
+After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the order and report rules of the impact check** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read agreements, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model. The check result is fixed too (no collision for acceptances, a collision for the rest), so this test only shows that correct proposals are not blocked.
 
 | Test | Cases | Result |
 |---|---|---|
@@ -148,13 +148,15 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 
 ## Known limits
 
-- Approved messages are not sent automatically. They are filled into the mail app or saved as a Gmail draft; the user presses send.
+- Approved messages go to the mail app or a Gmail draft. The user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
-- Run records and evaluation runs come from the earlier setup. Prompt, tools and server checks changed afterwards; the changed setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the impact-check rules; those are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.
-- The server does not decide whether the approver’s answer is a yes. The card shows the approver’s sentence and the user confirms it.
+- Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Both leave out the order and report rules of the impact check, which are tested separately with the steps filled in. Record c1 predates skills and the sub-agent.
+- The server does not decide whether the approver said yes. The user confirms it from the sentence on the card.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Agreements are entered on screen or by pasting a confirmation mail. The form takes only lines written as "item: value". Nothing is extracted from contracts.
-- When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict. Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card. The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux.
+- When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict.
+- Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card.
+- The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux.
 - The app's interface and the run records are in Korean.
 
 ## Rebuild
