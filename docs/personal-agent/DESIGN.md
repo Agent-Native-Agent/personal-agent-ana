@@ -22,7 +22,7 @@
 
 - 범례: 남색 = 에이전트 루프 · 흰 상자 = 루프 구성 요소 · 주황 = 사용자 승인 · 파랑 = 시스템 프롬프트 · 모델 어댑터
 - 런타임: **DeepAgents** (`deepagents` 1.17 · LangChain `createAgent` · LangGraph) — 턴마다 `createDeepAgent()` 로 생성, 종료 시 폐기
-- 모델 호출: `ClaudeChatModel` (`personal/deep.js`) — LangChain 채팅 모델 어댑터 → `provider.js` → Claude API 공식 SDK
+- 모델 호출: `ClaudeChatModel` (`personal/deep.js`) — LangChain 채팅 모델 어댑터 → `provider.js` → 설정에서 고른 공급자(Claude API 공식 SDK · Foundry SDK · Azure OpenAI v1)
   - 메인 에이전트 · 서브에이전트 · 요약 호출 전부 경유
   - 호출 전: 중단 여부 · 월 예산 · 턴당 호출 수(24) 확인
   - 호출 후: 사용량 1행 기록 · 메인 에이전트 글자만 화면 스트리밍
@@ -354,7 +354,7 @@
 | `personal/index.js` | `/api/personal/*` 경로 · 소유자 확인 · 화면용 변환 · SSE |
 | `personal/engine.js` | DeepAgents 실행 · 도구 등록과 승인 대기 · 모델 통제 · 상태 저장 · 중단 복구 |
 | `personal/deep.js` | 모델 어댑터 `ClaudeChatModel` · LangChain ⇄ Claude API 메시지 변환 |
-| `personal/provider.js` | Claude API 호출 · 오류 문구 · 단가표 · 테스트용 모의 모델 |
+| `personal/provider.js` | 모델 공급자 3종(Claude API · Foundry 의 Claude · Azure OpenAI) · Claude 형식 ⇄ chat completions 변환 · 오류 문구 · 단가표 · 테스트용 모의 모델 |
 | `personal/instructions.js` | 시스템 프롬프트 (고정부 + 가변부) |
 | `personal/oauth.js` | Google OAuth 로그인 · 토큰 저장 · 갱신 |
 | `connectors/_google/api.js` | Google API 호출 공통부 |

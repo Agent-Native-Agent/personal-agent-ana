@@ -1,10 +1,18 @@
 'use strict';
-// 모델 공급자 — 개인 에이전트는 Claude API(Anthropic 공식 SDK)로 돈다.
+// 모델 공급자 — Claude API(Anthropic 공식 SDK), Microsoft Foundry 의 Claude(공식 Foundry SDK), Azure OpenAI(v1 chat completions) 가운데 설정에서 고른 하나로 돈다.
 // ANA 코딩 채팅(tmux·구독)과는 별개의 길이다.
 //   stream({ model, effort, system, messages, tools, signal, onText }) → { content, stop_reason, usage, model }
 //   check() → 비용이 들지 않는 호출로 키를 확인한다.
 const sdk = require('@anthropic-ai/sdk');
 const Anthropic = sdk.default || sdk.Anthropic || sdk;
+const fsdk = require('@anthropic-ai/foundry-sdk');
+const AnthropicFoundry = fsdk.default || fsdk.AnthropicFoundry;
+
+const PROVIDERS = [
+  { id: 'anthropic', label: 'Claude API' },
+  { id: 'azure-claude', label: 'Azure — Foundry 의 Claude' },
+  { id: 'azure-openai', label: 'Azure OpenAI' },
+];
 
 const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
@@ -33,6 +41,11 @@ const needsWorkspace = (err) => err instanceof Anthropic.BadRequestError && /wor
 
 // 사람에게 보여 줄 오류 — 키·요청 본문은 넣지 않는다.
 function explain(err) {
+  if (err && err.azure) {   // Azure OpenAI 의 HTTP 오류
+    const m = { 401: ['auth', 'Azure 키가 맞지 않거나 만료되었습니다. System › Settings 에서 다시 넣어 주세요.'], 403: ['permission', '이 키로는 이 배포를 쓸 수 없습니다.'], 404: ['model', '배포 이름을 찾을 수 없습니다. 설정에서 배포 이름을 확인해 주세요.'], 429: ['rate', '요청 한도에 걸렸습니다. 잠시 뒤 다시 보내 주세요.'] }[err.status];
+    return m ? { code: m[0], message: m[1] } : err.status ? { code: 'api', message: `Azure 서버 오류(${err.status})입니다. 잠시 뒤 다시 시도해 주세요.` } : { code: 'network', message: 'Azure 에 연결하지 못했습니다. 리소스 이름과 네트워크를 확인해 주세요.' };
+  }
+  if (err && err.name === 'AbortError') return { code: 'aborted', message: '중단했습니다.' };
   if (needsWorkspace(err)) return { code: 'workspace', message: '이 키는 특정 워크스페이스에 묶여 있지 않습니다. System › Settings 에서 워크스페이스 ID(wrkspc_…)를 넣어 주세요.' };
   if (/credit balance is too low/i.test(String((err && err.message) || ''))) return { code: 'credit', message: 'Claude API 크레딧이 부족합니다. Claude Console 의 Billing 에서 충전한 뒤 다시 시도해 주세요.' };
   if (err instanceof Anthropic.AuthenticationError) return { code: 'auth', message: '모델 키가 맞지 않거나 만료되었습니다. 설정에서 키를 다시 넣어 주세요.' };
@@ -43,6 +56,87 @@ function explain(err) {
   if (err instanceof Anthropic.APIConnectionError) return { code: 'network', message: '모델 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.' };
   if (err instanceof Anthropic.APIError) return { code: 'api', message: `모델 서버 오류(${err.status || '?'})입니다. 잠시 뒤 다시 시도해 주세요.` };
   return { code: 'error', message: '답변을 만들지 못했습니다.' };
+}
+
+// ---- Azure (Microsoft Foundry) ----
+// 리소스 하나에 엔드포인트가 둘이다: Claude 는 https://<리소스>.services.ai.azure.com/anthropic/, Azure OpenAI 는 https://<리소스>.openai.azure.com/openai/v1/.
+// model 자리에는 배포 이름을 쓴다. 호출하는 쪽이 다른 모델 이름을 넘겨도(브리핑 등) 설정한 배포로 보낸다.
+const azureError = (status, message = '') => Object.assign(new Error(message || `azure ${status}`), { azure: true, status });
+// 키 확인: 같은 리소스의 모델 목록(비용 없음). 배포 이름은 첫 호출에서 확인된다.
+async function azureCheck({ resource, apiKey, fetchImpl = fetch }) {
+  let r; try { r = await fetchImpl(`https://${resource}.openai.azure.com/openai/v1/models`, { headers: { 'api-key': apiKey } }); } catch { throw azureError(0); }
+  if (!r.ok) throw azureError(r.status); return true;
+}
+function foundryProvider({ resource, apiKey, deployment }) {
+  const client = new AnthropicFoundry({ apiKey, resource });
+  return {
+    id: 'azure-claude',
+    async stream({ effort, system, messages, tools, signal, onText }) {
+      // Foundry 는 서버 쪽 fallbacks 를 받지 않는다.
+      const params = { model: deployment, max_tokens: 64000, system, messages, cache_control: { type: 'ephemeral' }, output_config: { effort } };
+      // Azure 에서 호스팅하는 배포는 기본 버전의 웹 검색 도구만 받는다.
+      if (tools && tools.length) params.tools = tools.map((t) => (/^web_search_/.test(t.type || '') ? { ...t, type: 'web_search_20250305' } : t));
+      const s = client.messages.stream(params, { signal });
+      if (onText) s.on('text', onText);
+      const m = await s.finalMessage();
+      return { content: m.content, stop_reason: m.stop_reason, usage: m.usage, model: m.model || deployment };
+    },
+  };
+}
+// Claude 형식(system 블록 · content 블록 · tool_use / tool_result) → chat completions 형식
+function toOpenAI({ system, messages, tools }) {
+  const text = (c) => (typeof c === 'string' ? c : (c || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+  const out = [];
+  const sys = text(typeof system === 'string' ? system : system || []); if (sys) out.push({ role: 'system', content: sys });
+  for (const m of messages) {
+    const blocks = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content || [];
+    if (m.role === 'assistant') {
+      const calls = blocks.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } }));
+      const t = text(blocks); if (t || calls.length) out.push({ role: 'assistant', content: t || null, ...(calls.length ? { tool_calls: calls } : {}) });
+      continue;
+    }
+    for (const b of blocks.filter((x) => x.type === 'tool_result')) out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: (b.is_error ? 'ERROR: ' : '') + (text(b.content) || '(empty)') });
+    const parts = blocks.flatMap((b) => (b.type === 'text' ? [{ type: 'text', text: b.text }]
+      : b.type === 'image' && b.source && b.source.type === 'base64' ? [{ type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } }]
+        : b.type === 'document' ? [{ type: 'text', text: '(첨부 문서는 이 모델 연결에서 전달되지 않았습니다)' }] : []));
+    if (parts.length) out.push({ role: 'user', content: parts.every((p) => p.type === 'text') ? parts.map((p) => p.text).join('\n') : parts });
+  }
+  const fns = (tools || []).filter((t) => t.input_schema).map((t) => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.input_schema } }));
+  return { messages: out, ...(fns.length ? { tools: fns } : {}) };
+}
+function azureOpenAIProvider({ resource, apiKey, deployment, fetchImpl = fetch }) {
+  return {
+    id: 'azure-openai',
+    async stream({ system, messages, tools, signal, onText }) {
+      let r;
+      try {
+        r = await fetchImpl(`https://${resource}.openai.azure.com/openai/v1/chat/completions`, { method: 'POST', signal, headers: { 'api-key': apiKey, 'content-type': 'application/json' },
+          body: JSON.stringify({ model: deployment, ...toOpenAI({ system, messages, tools }), stream: true, stream_options: { include_usage: true } }) });
+      } catch (e) { if (e && e.name === 'AbortError') throw e; throw azureError(0); }
+      if (!r.ok) throw azureError(r.status);
+      let buf = '', said = '', finish = '', usage = null, model = deployment; const calls = [];
+      const dec = new TextDecoder();
+      for await (const chunk of r.body) {
+        buf += dec.decode(chunk, { stream: true });
+        for (let i; (i = buf.indexOf('\n')) >= 0;) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line.startsWith('data:') || line === 'data: [DONE]') continue;
+          let j; try { j = JSON.parse(line.slice(5)); } catch { continue; }
+          if (j.usage) usage = j.usage; if (j.model) model = j.model;
+          const c = j.choices && j.choices[0]; if (!c) continue;
+          if (c.finish_reason) finish = c.finish_reason;
+          const d = c.delta || {};
+          if (d.content) { said += d.content; if (onText) onText(d.content); }
+          for (const t of d.tool_calls || []) { const x = (calls[t.index] ||= { id: '', name: '', args: '' }); if (t.id) x.id = t.id; if (t.function && t.function.name) x.name += t.function.name; if (t.function && t.function.arguments) x.args += t.function.arguments; }
+        }
+      }
+      const content = said ? [{ type: 'text', text: said }] : [];
+      for (const x of calls.filter(Boolean)) { let input = {}; try { input = JSON.parse(x.args || '{}'); } catch { /* 잘린 인자는 빈 입력으로: 도구가 필수 항목 오류를 돌려준다 */ } content.push({ type: 'tool_use', id: x.id, name: x.name, input }); }
+      const u = usage || {}, cached = (u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) || 0;
+      return { content, stop_reason: calls.length ? 'tool_use' : finish === 'length' ? 'max_tokens' : finish === 'content_filter' ? 'refusal' : 'end_turn',
+        usage: { input_tokens: (u.prompt_tokens || 0) - cached, cache_read_input_tokens: cached, output_tokens: u.completion_tokens || 0 }, model };
+    },
+  };
 }
 
 // apiKey 가 없으면 SDK 가 이 머신의 자격(ANTHROPIC_API_KEY · ANTHROPIC_AUTH_TOKEN · `ant auth login`)을 찾는다.
@@ -109,4 +203,4 @@ function mockProvider({ script } = {}) {
   };
 }
 
-module.exports = { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, PRICES, MODELS, EFFORTS };
+module.exports = { foundryProvider, azureOpenAIProvider, azureCheck, toOpenAI, PROVIDERS, anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, PRICES, MODELS, EFFORTS };

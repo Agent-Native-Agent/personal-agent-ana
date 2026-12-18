@@ -382,6 +382,44 @@ test('files connector: stays inside the chosen folders, refuses keys, never over
   t.close(); fs.rmSync(base, { recursive: true, force: true });
 });
 
+// 모델 공급자 선택 · Azure
+test('provider choice: Azure needs a resource, a key and a deployment name; the key never comes back', async () => {
+  const t = make({ script: [text('ok')] }), P = '/api/personal';
+  const st = async () => (await request(t.api, 'GET', `${P}/state`)).json;
+  assert.deepEqual((await st()).providers.map((p) => p.id), ['anthropic', 'azure-claude', 'azure-openai']); assert.equal((await st()).settings.provider, 'anthropic');
+  assert.equal((await request(t.api, 'POST', `${P}/setup/azure`, { body: { resource: 'bad name!', apiKey: 'k'.repeat(32) } })).code, 400);
+  assert.equal((await request(t.api, 'POST', `${P}/setup/azure`, { body: { resource: 'my-foundry', apiKey: 'short' } })).code, 400);
+  const key = `${'k'.repeat(28)}WXYZ`, r = await request(t.api, 'POST', `${P}/setup/azure`, { body: { resource: 'https://My-Foundry.openai.azure.com/openai/v1/', apiKey: key } });
+  assert.equal(r.code, 200); assert.equal(t.api.store.secrets().azure.resource, 'my-foundry');
+  assert.ok(!JSON.stringify(await st()).includes(key)); assert.deepEqual((await st()).model.azure.hint, '…WXYZ');
+  await request(t.api, 'POST', `${P}/settings`, { body: { provider: 'nope', azureModel: 'bad name' } }); assert.equal((await st()).settings.provider, 'anthropic');
+  await request(t.api, 'POST', `${P}/settings`, { body: { provider: 'azure-openai', azureModel: 'My_gpt-deploy.1' } });
+  assert.equal((await st()).settings.provider, 'azure-openai'); assert.equal((await st()).settings.azureModel, 'My_gpt-deploy.1');
+  await request(t.api, 'DELETE', `${P}/setup/azure`, { body: {} }); assert.equal(t.api.store.secrets().azure, undefined); t.close();
+});
+
+test('Azure OpenAI: Claude-format messages and tools are converted, the stream comes back as text and tool_use blocks', async () => {
+  const { toOpenAI, azureOpenAIProvider, explain } = require('./provider.js');
+  const conv = toOpenAI({ system: [{ type: 'text', text: 'S1', cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'S2' }], tools: [{ name: 'events__read', description: 'd', input_schema: { type: 'object', properties: {} } }, { type: 'web_search_20260318', name: 'web_search' }],
+    messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'let me look' }, { type: 'tool_use', id: 'call_1', name: 'events__read', input: { id: 'ev_1' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_1', content: [{ type: 'text', text: 'body' }] }, { type: 'text', text: 'and then?' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }] });
+  assert.deepEqual(conv.messages.map((m) => m.role), ['system', 'user', 'assistant', 'tool', 'user']);
+  assert.equal(conv.messages[0].content, 'S1\nS2'); assert.equal(conv.messages[2].tool_calls[0].function.arguments, '{"id":"ev_1"}');
+  assert.deepEqual(conv.messages[3], { role: 'tool', tool_call_id: 'call_1', content: 'body' }); assert.equal(conv.messages[4].content[1].image_url.url, 'data:image/png;base64,AAAA');
+  assert.deepEqual(conv.tools.map((x) => x.function.name), ['events__read']);
+  const sse = (...xs) => ({ ok: true, body: (async function* () { const e = new TextEncoder(); for (const x of xs) yield e.encode(`data: ${typeof x === 'string' ? x : JSON.stringify(x)}\n\n`); })() });
+  let sent; const said = [];
+  const p = azureOpenAIProvider({ resource: 'my-foundry', apiKey: 'k'.repeat(32), deployment: 'dep', fetchImpl: async (url, o) => { sent = { url, o, body: JSON.parse(o.body) };
+    return sse({ model: 'gpt-x', choices: [{ delta: { content: '확인' } }] }, { choices: [{ delta: { content: '합니다' } }] }, { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_9', function: { name: 'events__read', arguments: '{"id":' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"ev_2"}' } }] }, finish_reason: 'tool_calls' }] }, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 7, prompt_tokens_details: { cached_tokens: 40 } } }, '[DONE]'); } });
+  const m = await p.stream({ model: 'claude-haiku-5-5', effort: 'low', system: 'S', messages: [{ role: 'user', content: 'hi' }], tools: [], onText: (x) => said.push(x) });
+  assert.equal(sent.url, 'https://my-foundry.openai.azure.com/openai/v1/chat/completions'); assert.equal(sent.body.model, 'dep'); assert.equal(sent.o.headers['api-key'], 'k'.repeat(32));
+  assert.deepEqual(m.content, [{ type: 'text', text: '확인합니다' }, { type: 'tool_use', id: 'call_9', name: 'events__read', input: { id: 'ev_2' } }]);
+  assert.equal(m.stop_reason, 'tool_use'); assert.deepEqual(m.usage, { input_tokens: 60, cache_read_input_tokens: 40, output_tokens: 7 }); assert.deepEqual(said, ['확인', '합니다']); assert.equal(m.model, 'gpt-x');
+  const bad = azureOpenAIProvider({ resource: 'r', apiKey: 'k', deployment: 'd', fetchImpl: async () => ({ ok: false, status: 404 }) });
+  await assert.rejects(bad.stream({ system: '', messages: [], tools: [] }), (e) => explain(e).code === 'model' && /배포 이름/.test(explain(e).message));
+});
+
 test('monthly budget stops the agent before it calls the model', async () => {
   const t = make({ script: [text('never')] });
   assert.equal((await request(t.api, 'POST', '/api/personal/settings', { body: { budgetUsd: -1 } })).code, 400);

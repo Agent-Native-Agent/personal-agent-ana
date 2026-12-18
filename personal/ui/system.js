@@ -53,6 +53,14 @@
         <div class="ps-actions">${m.mode === 'key' || m.mode === 'machine' ? '<button type="button" class="ib-btn" data-a="unlink">연결 끊기</button>' : ''}<span class="sp"></span>
           <button type="button" class="ib-btn" data-a="machine"${mock ? ' disabled' : ''}>이 머신의 자격 쓰기</button><button class="ib-btn pri"${mock ? ' disabled' : ''}>저장하고 확인</button></div>
       </form>
+      <div class="sec-head"><h2>모델 — Azure (Microsoft Foundry)</h2></div>
+      <form class="card ps-card" data-f="azure">
+        <p class="ps-state ${m.azure ? 'ok' : 'warn'}"><i></i>${m.azure ? `리소스 ${esc(m.azure.resource)} · API 키 ${esc(m.azure.hint)} · 확인됨 ${when(m.azure.savedAt)}` : '등록되지 않았습니다.'}</p>
+        <label class="ps-field"><span>리소스 이름 또는 엔드포인트 주소</span><input name="resource" autocomplete="off" spellcheck="false" placeholder="my-foundry 또는 https://my-foundry.openai.azure.com/…" value="${esc(m.azure ? m.azure.resource : '')}"${mock ? ' disabled' : ''}></label>
+        <label class="ps-field"><span>API 키</span><input name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${m.azure ? '저장된 키를 그대로 쓰려면 비워 두세요' : 'Foundry 포털의 API 키'}"${mock ? ' disabled' : ''}></label>
+        <p class="ps-help">Foundry 에 배포한 Claude 와 Azure OpenAI 모델을 이 리소스 하나로 씁니다. 어느 쪽을 쓸지와 배포 이름은 Work 탭의 설정에서 고릅니다. 키는 이 머신의 데이터 폴더에만 저장되고 다시 화면에 나오지 않습니다(끝 4자만).</p>
+        <div class="ps-actions">${m.azure ? '<button type="button" class="ib-btn" data-a="unlink-azure">연결 끊기</button>' : ''}<span class="sp"></span><button class="ib-btn pri"${mock ? ' disabled' : ''}>저장하고 확인</button></div>
+      </form>
       <div class="sec-head"><h2>키 · 토큰</h2><span class="cnt">${keyState.keys.filter((k) => k.set).length}</span></div>
       <div class="card ps-card">
         <p class="ps-help">연결(connector)이 쓰는 키와 토큰을 여기에 등록합니다. 값은 저장만 하고 다시 보여 주지 않습니다. 연결은 자기 이름으로 시작하는 것(<code>연결이름.키이름</code>)만 읽습니다.</p>
@@ -79,6 +87,8 @@
       if (f.dataset.f === 'model') {
         const r = await call('POST', '/setup', { mode: 'key', apiKey: d.get('apiKey'), workspaceId: d.get('workspaceId') });
         say(r.needs === 'workspace' ? '키는 저장했습니다. 워크스페이스 ID 가 필요합니다.' : '모델 연결을 확인했습니다.');
+      } else if (f.dataset.f === 'azure') {
+        await call('POST', '/setup/azure', { resource: d.get('resource'), apiKey: d.get('apiKey') }); say('Azure 연결을 확인했습니다.');
       } else if (f.dataset.f === 'edit') {
         await call('POST', '/keys', { name: f.dataset.name, value: d.get('value'), note: d.get('note') });
         editing = '';
@@ -99,6 +109,7 @@
       if (b.dataset.a === 'fill') { editing = b.dataset.name; renderSettings(); const f = settings.querySelector('[data-f="edit"]'); if (f) f.value.focus(); return; }
       if (b.dataset.a === 'cancel') { editing = ''; renderSettings(); return; }
       if (b.dataset.a === 'del') { if (!confirm(`${b.dataset.name} 을(를) 지울까요?`)) return; await call('DELETE', `/keys/${encodeURIComponent(b.dataset.name)}`, {}); }
+      if (b.dataset.a === 'unlink-azure') { if (!confirm('저장된 Azure 키를 지울까요?')) return; await call('DELETE', '/setup/azure', {}); }
       if (b.dataset.a === 'unlink') { if (!confirm('저장된 모델 키를 지울까요?')) return; await call('DELETE', '/setup', {}); }
       if (b.dataset.a === 'machine') { await call('POST', '/setup', { mode: 'machine', workspaceId: settings.querySelector('[name=workspaceId]').value }); say('이 머신의 자격으로 연결했습니다.'); }
       await loadSettings();

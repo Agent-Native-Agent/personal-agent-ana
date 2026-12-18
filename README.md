@@ -14,7 +14,7 @@ npm ci
 npm start        # → http://127.0.0.1:8809  → Work
 ```
 
-On first open, paste a Claude API key (or use the credentials already on the machine: `ant auth login`, or `ANTHROPIC_API_KEY`). The key is checked, stored only in the data folder (`ANA_DATA_DIR`, default `.ana/`, mode 600) and never shown again. `PERSONAL_PROVIDER=mock npm start` runs a practice mode that sends nothing out. tmux and a coding-agent CLI are needed only for the ANA chat.
+Pick the model provider in settings: the Claude API, Claude deployed in Microsoft Foundry, or Azure OpenAI (for the two Azure options, register the resource and key under System › Settings; not yet verified against a live Azure resource). On first open, paste a Claude API key (or use the credentials already on the machine: `ant auth login`, or `ANTHROPIC_API_KEY`). The key is checked, stored only in the data folder (`ANA_DATA_DIR`, default `.ana/`, mode 600) and never shown again. `PERSONAL_PROVIDER=mock npm start` runs a practice mode that sends nothing out. tmux and a coding-agent CLI are needed only for the ANA chat.
 
 The personal agent runs on [DeepAgents](https://github.com/langchain-ai/deepagentsjs) (planning, scratch files, sub-agents, summarization) and calls the Claude API (billed to your API account); the ANA chat uses your coding agent's own sign-in. Gmail and Google Calendar connect with your own Google OAuth client ([setup](docs/personal-agent/google-setup.md), Korean). Plan and design: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md) (Korean for now).
 

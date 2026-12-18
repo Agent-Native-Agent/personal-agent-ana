@@ -285,7 +285,8 @@
   function renderAll(stick) { renderSide(); renderHead(); renderMsgs(stick); renderApproval(); renderComposer(); if (!moodTimer) setMood(restMood()); }
 
   /* ---------- 처음 설정(모델 키) ---------- */
-  const setupHtml = () => `<div class="pa-hero">${tyri(132)}<h2>먼저 모델을 연결해 주세요</h2>
+  const setupHtml = () => (state.model.provider && state.model.provider !== 'anthropic' ? `<div class="pa-hero">${tyri(132)}<h2>Azure 연결을 마쳐 주세요</h2><p>${state.model.needs === 'azure' ? 'System › Settings 의 “모델 — Azure”에서 리소스와 API 키를 등록해 주세요.' : '왼쪽 아래 설정에서 Azure 배포 이름을 넣어 주세요.'}</p></div>` : setupClaude());
+  const setupClaude = () => `<div class="pa-hero">${tyri(132)}<h2>먼저 모델을 연결해 주세요</h2>
     <p>개인 에이전트는 Claude API 로 답합니다. 키는 이 머신의 데이터 폴더에만 저장되고, 다시 화면에 나오지 않습니다.</p>
     <form class="pa-setup" data-el="setup">
       <input type="password" autocomplete="off" spellcheck="false" placeholder="Claude API 키 (sk-ant-…)" aria-label="Claude API 키">
@@ -497,18 +498,22 @@
     open(`<h3>설정</h3>
       ${field('에이전트 이름', 'agentName', s.agentName)}
       ${field('나에 대해 (에이전트가 참고합니다)', 'about', s.about, 3)}
-      <label class="pa-field"><span>모델</span><select name="model">${state.models.map((x) => `<option value="${x.id}"${x.id === s.model ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}${known ? '' : `<option selected>${esc(s.model)}</option>`}</select></label>
-      <label class="pa-field"><span>생각의 깊이</span><select name="effort">${state.efforts.map((x) => `<option${x === s.effort ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
-      <div class="pa-field"><span>모델 연결</span><div class="pa-keyrow">${m.needs === 'workspace' ? '워크스페이스 ID 필요 — System › Settings' : m.mode === 'key' ? `API 키 ${esc(m.hint)}` : m.mode === 'machine' ? '이 머신의 자격' : m.mode === 'mock' ? '연습 모드' : '연결 안 됨'}
+      <label class="pa-field"><span>모델 공급자</span><select name="provider">${(state.providers || []).map((x) => `<option value="${x.id}"${x.id === (s.provider || 'anthropic') ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+      <label class="pa-field" data-for="azure"><span>Azure 배포 이름 <em>(Foundry 포털의 배포 보기에 나오는 이름)</em></span><input name="azureModel" autocomplete="off" spellcheck="false" placeholder="예: claude-opus-5-5 또는 gpt 배포 이름" value="${esc(s.azureModel || '')}"><small class="pa-sub">${m.azure ? `리소스 ${esc(m.azure.resource)} · 키 ${esc(m.azure.hint)}` : 'Azure 리소스와 키는 System › Settings 에서 먼저 등록'}</small></label>
+      <label class="pa-field" data-for="anthropic"><span>모델</span><select name="model">${state.models.map((x) => `<option value="${x.id}"${x.id === s.model ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}${known ? '' : `<option selected>${esc(s.model)}</option>`}</select></label>
+      <label class="pa-field" data-for="effort"><span>생각의 깊이 <em>(Claude 에만 적용)</em></span><select name="effort">${state.efforts.map((x) => `<option${x === s.effort ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+      <div class="pa-field" data-for="anthropic"><span>모델 연결</span><div class="pa-keyrow">${m.needs === 'workspace' ? '워크스페이스 ID 필요 — System › Settings' : m.mode === 'key' ? `API 키 ${esc(m.hint)}` : m.mode === 'machine' ? '이 머신의 자격' : m.mode === 'mock' ? '연습 모드' : '연결 안 됨'}
         ${m.mode === 'key' || m.mode === 'machine' ? '<button class="pa-btn" value="unlink">연결 끊기</button>' : ''}</div></div>
       <label class="pa-check"><input type="checkbox" name="memoryConfirm"${s.memoryConfirm ? ' checked' : ''}> 기억하기 전에 "기억해 둘까요?"라고 묻기</label>
       <label class="pa-check"><input type="checkbox" name="brief"${state.brief.enabled ? ' checked' : ''}> 아침마다 오늘 챙길 것을 카드로 먼저 알려 주기 — <select name="briefHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === state.brief.hour ? ' selected' : ''}>${h}시</option>`).join('')}</select> 이후</label>
       <div class="pa-field"><span>기억 (모든 세션 공유)</span><div class="pa-mem">${state.memory.length ? state.memory.map((x) => `<div><span>${esc(x.text)}</span><button class="pa-icon" data-mem="${esc(x.id)}" aria-label="지우기">✕</button></div>`).join('') : '<em>아직 기억한 것이 없습니다.</em>'}</div></div>
       <p class="pa-sub">캐릭터: 타이리 (Tyri) — Tyri Pixel Avatar by Taeyoung Kim (tykimos), 개인·비상업 용도 라이선스.</p>${buttons('저장')}`, async (f) => {
-      await call('POST', '/settings', { agentName: f.get('agentName'), about: f.get('about'), model: f.get('model'), effort: f.get('effort'), memoryConfirm: f.get('memoryConfirm') === 'on' });
+      await call('POST', '/settings', { agentName: f.get('agentName'), about: f.get('about'), provider: f.get('provider'), azureModel: f.get('azureModel') || '', model: f.get('model'), effort: f.get('effort'), memoryConfirm: f.get('memoryConfirm') === 'on' });
       await call('POST', '/brief/settings', { enabled: f.get('brief') === 'on', hour: Number(f.get('briefHour')) });
       await loadState();
     });
+    const pv = dialog.querySelector('[name=provider]'), show = () => { const az = pv.value !== 'anthropic'; dialog.querySelectorAll('[data-for]').forEach((x) => { x.hidden = x.dataset.for === 'azure' ? !az : x.dataset.for === 'anthropic' ? az : pv.value === 'azure-openai'; }); };
+    pv.onchange = show; show();
     const un = dialog.querySelector('[value="unlink"]');
     if (un) un.onclick = async (e) => { e.preventDefault(); if (!confirm('저장된 모델 연결을 지울까요?')) return; await call('DELETE', '/setup', {}); dialog.close(); await loadState(); };
     dialog.querySelectorAll('[data-mem]').forEach((b) => { b.onclick = async (e) => { e.preventDefault(); state.memory = (await call('DELETE', `/memory/${b.dataset.mem}`, {})).memory; b.parentElement.remove(); }; });

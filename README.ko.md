@@ -14,7 +14,7 @@ npm ci
 npm start        # → http://127.0.0.1:8809  → Work
 ```
 
-처음 열면 Claude API 키를 붙여 넣습니다(또는 머신에 이미 있는 자격: `ant auth login`, `ANTHROPIC_API_KEY`). 키는 확인한 뒤 데이터 폴더(`ANA_DATA_DIR`, 기본 `.ana/`, 권한 600)에만 저장하고 다시 보여 주지 않습니다. `PERSONAL_PROVIDER=mock npm start` 는 바깥으로 아무것도 보내지 않는 연습 모드입니다. tmux 와 코딩 에이전트 CLI 는 ANA 채팅을 쓸 때만 필요합니다.
+모델은 설정에서 고릅니다: Claude API, Microsoft Foundry 에 배포한 Claude, Azure OpenAI(Azure 두 가지는 System › Settings 에 리소스와 키를 등록 — 실제 Azure 리소스로는 아직 확인 전). 처음 열면 Claude API 키를 붙여 넣습니다(또는 머신에 이미 있는 자격: `ant auth login`, `ANTHROPIC_API_KEY`). 키는 확인한 뒤 데이터 폴더(`ANA_DATA_DIR`, 기본 `.ana/`, 권한 600)에만 저장하고 다시 보여 주지 않습니다. `PERSONAL_PROVIDER=mock npm start` 는 바깥으로 아무것도 보내지 않는 연습 모드입니다. tmux 와 코딩 에이전트 CLI 는 ANA 채팅을 쓸 때만 필요합니다.
 
 개인 에이전트는 [DeepAgents](https://github.com/langchain-ai/deepagentsjs) 위에서 돌고(계획 · 작업 파일 · 하위 에이전트 · 요약) Claude API 를 부르며(내 API 계정으로 과금), ANA 채팅은 코딩 에이전트의 로그인(구독)을 씁니다. Gmail 과 Google Calendar 는 내 Google OAuth 클라이언트로 연결합니다([설정 방법](docs/personal-agent/google-setup.md)). 계획과 설계: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md).
 

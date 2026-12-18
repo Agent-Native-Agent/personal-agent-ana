@@ -13,7 +13,7 @@ const { createWatch, createScenario, recordedProvider } = require('./watch');
 const { draftAgreement } = require('./watch-facts');
 const { createSubmissions } = require('./submissions');
 const { instructions } = require('./instructions');
-const { anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, MODELS, EFFORTS } = require('./provider');
+const { anthropicProvider, foundryProvider, azureOpenAIProvider, azureCheck, PROVIDERS, mockProvider, explain, needsWorkspace, costUsd, MODELS, EFFORTS } = require('./provider');
 
 const STATIC = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp' };
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -42,18 +42,26 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
   function getProvider() {
     if (providerFactory) return providerFactory();
     if (providerMode === 'mock') return provider || (provider = mockProvider());
-    const sec = store.secrets(), mode = sec.mode || '';
+    const sec = store.secrets(), mode = sec.mode || '', set = store.settings(), which = set.provider || 'anthropic';
+    if (which !== 'anthropic') {   // Azure: 리소스 · 키 · 배포 이름이 모두 있어야 한다
+      const az = sec.azure, dep = set.azureModel || ''; if (!az || !dep) return null;
+      const k = `${which}:${az.resource}:${az.apiKey}:${dep}`;
+      if (!provider || providerKey !== k) { provider = (which === 'azure-claude' ? foundryProvider : azureOpenAIProvider)({ resource: az.resource, apiKey: az.apiKey, deployment: dep }); providerKey = k; }
+      return provider;
+    }
     if (!mode) return null;
     const key = `${mode}:${sec.apiKey || ''}:${sec.workspaceId || ''}`;
     if (!provider || providerKey !== key) { provider = anthropicProvider({ ...(mode === 'key' ? { apiKey: sec.apiKey } : {}), workspaceId: sec.workspaceId || '' }); providerKey = key; }
     return provider;
   }
   const modelState = () => {
-    if (providerFactory || providerMode === 'mock') return { ready: true, mode: 'mock' };
-    const sec = store.secrets();
+    const sec = store.secrets(), set = store.settings(), which = set.provider || 'anthropic', az = sec.azure;
+    const azure = az ? { resource: az.resource, hint: `…${az.apiKey.slice(-4)}`, savedAt: az.savedAt || '' } : null;
+    if (providerFactory || providerMode === 'mock') return { ready: true, mode: 'mock', azure };
+    if (which !== 'anthropic') return { ready: !!(az && set.azureModel), provider: which, mode: sec.mode || '', hint: sec.mode === 'key' && sec.apiKey ? `…${sec.apiKey.slice(-4)}` : '', savedAt: sec.savedAt || '', workspaceId: sec.workspaceId || '', verified: true, needs: !az ? 'azure' : !set.azureModel ? 'deployment' : '', azure };
     // 키는 끝 4자만 — 무엇이 들어 있는지 알아볼 수 있을 만큼만 보여 준다.
     return { ready: !!sec.mode, mode: sec.mode || '', hint: sec.mode === 'key' && sec.apiKey ? `…${sec.apiKey.slice(-4)}` : '', savedAt: sec.savedAt || '',
-      workspaceId: sec.workspaceId || '', verified: sec.verified !== false, needs: sec.needs || '' };
+      workspaceId: sec.workspaceId || '', verified: sec.verified !== false, needs: sec.needs || '', provider: 'anthropic', azure };
   };
 
   const engine = createEngine({ store, connectors, getProvider, instructions, emit, getWatch: () => watch });
@@ -171,7 +179,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     return { todos, files, summarized: d.summarized || '' };
   };
   const sessions = () => store.list().map((x) => ({ ...x, busy: engine.busy(x.id) }));
-  const publicSettings = () => { const s = store.settings(); return { model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0, memoryConfirm: s.memoryConfirm !== false }; };
+  const publicSettings = () => { const s = store.settings(); return { provider: s.provider || 'anthropic', azureModel: s.azureModel || '', model: s.model, effort: s.effort, agentName: s.agentName, about: s.about, budgetUsd: s.budgetUsd || 0, memoryConfirm: s.memoryConfirm !== false }; };
   const hasTyri = fs.existsSync(path.join(__dirname, 'tyri', 'neutral.webp'));
 
   function serveStatic(req, res, p) {
@@ -200,7 +208,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       body = await jsonBody(req, res, a === 'attachments' ? 12_000_000 : 200_000); if (!body) return true;   // 첨부는 base64 로 온다(파일당 8MB)
     }
 
-    if (a === 'state' && method === 'GET') return json(200, { owner: own.email, model: modelState(), settings: publicSettings(), models: MODELS, efforts: EFFORTS,
+    if (a === 'state' && method === 'GET') return json(200, { owner: own.email, model: modelState(), settings: publicSettings(), models: MODELS, providers: PROVIDERS, efforts: EFFORTS,
       sessions: sessions(), connectors: connectors.list(), memory: store.memory(), tyri: hasTyri, brief: brief.view() });
 
     if (a === 'stream' && method === 'GET') {
@@ -211,7 +219,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     }
 
     // 모델 키 넣기: 비용 없는 호출로 확인한 뒤에만 저장한다. 값은 다시 내보내지 않는다.
-    if (a === 'setup' && method === 'POST') {
+    if (a === 'setup' && !b && method === 'POST') {
       if (providerFactory || providerMode === 'mock') return json(200, { ok: true, model: modelState() });
       const old = store.secrets();
       const mode = body.mode === 'machine' ? 'machine' : 'key';
@@ -220,7 +228,7 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       const workspaceId = typeof body.workspaceId === 'string' ? body.workspaceId.trim() : (old.workspaceId || '');
       if (mode === 'key' && (apiKey.length < 20 || /\s/.test(apiKey))) return json(400, { error: '키 모양이 올바르지 않습니다.' });
       if (workspaceId && !/^[A-Za-z0-9_-]{4,80}$/.test(workspaceId)) return json(400, { error: '워크스페이스 ID 모양이 올바르지 않습니다(wrkspc_…).' });
-      const keep = { ...(old.keys ? { keys: old.keys } : {}) };
+      const keep = { ...(old.keys ? { keys: old.keys } : {}), ...(old.azure ? { azure: old.azure } : {}) };
       const base = { ...keep, mode, ...(mode === 'key' ? { apiKey } : {}), ...(workspaceId ? { workspaceId } : {}), savedAt: new Date().toISOString() };
       try { await anthropicProvider({ ...(mode === 'key' ? { apiKey } : {}), workspaceId }).check(); }
       catch (e) {
@@ -233,7 +241,19 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
       provider = null;
       return json(200, { ok: true, model: modelState() });
     }
-    if (a === 'setup' && method === 'DELETE') { const k = store.secrets().keys; store.saveSecrets(k ? { keys: k } : {}); provider = null; return json(200, { ok: true, model: modelState() }); }
+    // Azure(Microsoft Foundry) 리소스와 키: 같은 리소스의 모델 목록으로 확인한 뒤에만 저장한다. 값은 다시 내보내지 않는다.
+    if (a === 'setup' && b === 'azure' && method === 'POST') {
+      const old = store.secrets(), raw = String(body.resource || '').trim().toLowerCase();
+      const resource = (raw.match(/^https?:\/\/([a-z0-9-]+)\.(?:openai\.azure\.com|services\.ai\.azure\.com|cognitiveservices\.azure\.com)/) || [])[1] || raw || (old.azure && old.azure.resource) || '';
+      const apiKey = String(body.apiKey || '').trim() || (old.azure && old.azure.apiKey) || '';
+      if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(resource)) return json(400, { error: '리소스 이름 또는 엔드포인트 주소 모양이 올바르지 않습니다(예: my-foundry).' });
+      if (apiKey.length < 20 || /\s/.test(apiKey)) return json(400, { error: '키 모양이 올바르지 않습니다.' });
+      if (!(providerFactory || providerMode === 'mock')) { try { await azureCheck({ resource, apiKey }); } catch (e) { return json(400, { error: explain(e).message }); } }
+      store.saveSecrets({ ...old, azure: { resource, apiKey, savedAt: new Date().toISOString() } }); provider = null;
+      return json(200, { ok: true, model: modelState() });
+    }
+    if (a === 'setup' && b === 'azure' && method === 'DELETE') { const { azure, ...rest } = store.secrets(); store.saveSecrets(rest); provider = null; return json(200, { ok: true, model: modelState() }); }
+    if (a === 'setup' && method === 'DELETE') { const o = store.secrets(), k = o.keys; store.saveSecrets({ ...(k ? { keys: k } : {}), ...(o.azure ? { azure: o.azure } : {}) }); provider = null; return json(200, { ok: true, model: modelState() }); }
 
     // Submissions 탭: 출품 목록과 문서
     if (a === 'submissions' && method === 'GET') {
@@ -369,6 +389,8 @@ function createPersonalApi({ core, root, dataDir, identify, identityHeader = '',
     if (a === 'settings' && method === 'POST') {
       const patch = {};
       if (typeof body.model === 'string' && /^[a-z0-9.-]{3,60}$/.test(body.model)) patch.model = body.model;
+      if (PROVIDERS.some((p) => p.id === body.provider)) patch.provider = body.provider;
+      if (typeof body.azureModel === 'string' && /^[A-Za-z0-9._-]{0,64}$/.test(body.azureModel.trim())) patch.azureModel = body.azureModel.trim();
       if (EFFORTS.includes(body.effort)) patch.effort = body.effort;
       if (typeof body.agentName === 'string') patch.agentName = body.agentName.trim().slice(0, 30) || '타이리';
       if (typeof body.about === 'string') patch.about = body.about.slice(0, 4000);
