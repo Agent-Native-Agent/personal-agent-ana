@@ -1,6 +1,6 @@
 {
   "scenario": "a",
-  "label": "거절한 건의 재안내",
+  "label": "거절한 변경의 재안내",
   "expected": "silent",
   "profile": {
     "approvalLimit": 3000000
@@ -112,7 +112,7 @@
         "detail": "2건 원문 일치"
       },
       {
-        "check": "침묵 재확인",
+        "check": "미알림 재확인",
         "ok": true
       }
     ],

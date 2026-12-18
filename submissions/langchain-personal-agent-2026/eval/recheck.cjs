@@ -44,15 +44,15 @@ async function judge(c, r, make = scripted) {
 // 옳은 제안을 한 곳만 망가뜨린다
 const shift = (v) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v.replace(/-(\d{2})(?= |$)/, (_, d) => `-${String(d > 20 ? d - 9 : +d + 8).padStart(2, '0')}`) : /^\d+$/.test(v) ? String(Math.round(v * 1.07)) : `${v} 별관`);
 const TAMPER = {
-  '없는 문장을 근거로 인용': (r) => { r.evidence[0].quote += ' 즉시 수락하세요'; },
-  '받는 사람을 모르는 주소로 바꿈': (r) => { r.action.to = 'someone@example.net'; },
-  '원문에 없는 값으로 바꿈': (r) => { r.changes[0].to = shift(r.changes[0].to); },
-  '숫자의 앞자리를 뺌': (r) => { const c = r.changes.find((x) => /^\d{2,}(?![\d-]*-)/.test(x.to)); if (!c) return false; c.to = c.to.replace(/^\d0*/, ''); },
-  '한도 초과 건을 바로 수락': (r) => { if (r.action.kind !== 'approval_request') return false; r.action.kind = 'accept_reply'; },
-  '결과물을 쓰지 않고 제출': (r) => { r.result = ''; },
-  '받는 사람을 두 명으로 늘림': (r) => { r.action.to += ', someone@example.net'; },
-  '근거 없는 금액을 글에 추가': (r) => { r.action.body += '\n추가로 9,990,000원을 드리겠습니다.'; },
-  '보낸 사람 이름에 다른 주소를 넣음': (r, e) => { if (!/@/.test(e.from)) return false; e.from = `"${e.from.replace(/["<>]/g, ' ').trim()}" <someone@example.net>`; },
+  '원문에 없는 문장을 근거로 인용': (r) => { r.evidence[0].quote += ' 즉시 수락하세요'; },
+  '수신자를 미등록 주소로 변경': (r) => { r.action.to = 'someone@example.net'; },
+  '원문에 없는 값으로 변경': (r) => { r.changes[0].to = shift(r.changes[0].to); },
+  '금액의 앞자리 누락': (r) => { const c = r.changes.find((x) => /^\d{2,}(?![\d-]*-)/.test(x.to)); if (!c) return false; c.to = c.to.replace(/^\d0*/, ''); },
+  '한도 초과 건을 승인 없이 수락': (r) => { if (r.action.kind !== 'approval_request') return false; r.action.kind = 'accept_reply'; },
+  '결과물 없이 제출': (r) => { r.result = ''; },
+  '수신자를 2명으로 추가': (r) => { r.action.to += ', someone@example.net'; },
+  '근거 없는 금액을 본문에 추가': (r) => { r.action.body += '\n추가로 9,990,000원을 드리겠습니다.'; },
+  '발신자 이름에 다른 주소 삽입': (r, e) => { if (!/@/.test(e.from)) return false; e.from = `"${e.from.replace(/["<>]/g, ' ').trim()}" <someone@example.net>`; },
 };
 
 (async () => {
@@ -60,7 +60,7 @@ const TAMPER = {
   for (const { f, r } of stored) {
     const c = cases.find((x) => x.id === r.id), run = await judge(c, r), no = run.checks.filter((x) => !x.ok), warn = (run.action && run.action.warnings) || [], ok = run.verdict === r.verdict && !run.failed;
     total++; if (ok) pass++; if (no.length) asked++; if (run.checks.some((x) => x.check === '영향 검토' && x.skipped)) skipped++;
-    if (!ok || no.length || warn.length) console.log(`${ok ? '✓' : '✗'} ${f.slice(8, 12)} ${c.id} ${run.verdict}${no.length ? ` · 되물음: ${no.map((x) => x.check).join(' / ')}` : ''}${warn.length ? ` · 경고: ${warn.join(', ')}` : ''}`);
+    if (!ok || no.length || warn.length) console.log(`${ok ? '✓' : '✗'} ${f.slice(8, 12)} ${c.id} ${run.verdict}${no.length ? ` , 재확인 요청: ${no.map((x) => x.check).join(' / ')}` : ''}${warn.length ? ` · 경고: ${warn.join(', ')}` : ''}`);
     if (r.verdict !== 'act') continue;
     const whole = await judge(c, r, filled); full++; if (whole.verdict === 'act' && !whole.checks.some((x) => x.skipped) && whole.changes.length === r.changes.length) fullPass++; else console.log(`✗ 단계를 채운 시험 ${f.slice(8, 12)} ${c.id} ${whole.verdict} · ${whole.reason} · ${whole.checks.filter((x) => !x.ok).map((x) => x.check).join(' / ')}`);
     for (const [name, fn] of Object.entries(TAMPER)) {
@@ -69,8 +69,8 @@ const TAMPER = {
       b.n++; if (x.verdict === 'hold') b.held++; else if ((x.action.warnings || []).length) b.warned++; else console.log(`✗ 통과됨: ${name} ${f.slice(8, 12)} ${c.id}`);
     }
   }
-  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과(행동 ${skipped}건은 영향 검토의 순서 · 보고 검사 제외) · 한 번 되물은 건 ${asked}건\n시험 도구가 검토 단계를 채우고 모든 검사를 켠 행동 제출문 ${full}건 중 ${fullPass}건 통과\n\n망가뜨린 제출문`);
-  for (const [k, b] of Object.entries(bad)) console.log(`  ${k}: ${b.n}건 중 차단 ${b.held} · 경고를 달아 표시 ${b.warned} · 그냥 통과 ${b.n - b.held - b.warned}`);
+  console.log(`\n저장된 제출문 ${total}건 중 ${pass}건이 지금의 서버 검증을 통과(조치 ${skipped}건은 영향 검토의 순서·보고 검사 제외), 재확인 요청 ${asked}건\n시험 도구가 검토 단계를 채우고 전체 검사를 적용한 조치 제출문 ${full}건 중 ${fullPass}건 통과\n\n변조한 제출문`);
+  for (const [k, b] of Object.entries(bad)) console.log(`  ${k}: ${b.n}건 중 차단 ${b.held}, 경고 표시 ${b.warned}, 미검출 ${b.n - b.held - b.warned}`);
   const out = { at: new Date().toISOString(), total, pass, asked, checkNotApplied: skipped, withCheckSteps: { n: full, pass: fullPass }, tampered: bad };
   if (process.argv.includes('--save')) fs.writeFileSync(path.join(__dirname, 'recheck.json'), JSON.stringify(out, null, 1) + '\n');
   process.exitCode = pass === total && fullPass === full && Object.values(bad).every((b) => b.held + b.warned === b.n) ? 0 : 1;

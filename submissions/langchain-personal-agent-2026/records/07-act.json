@@ -1,6 +1,6 @@
 {
   "scenario": "a",
-  "label": "행사 뒤로 밀린 납품일",
+  "label": "행사일 이후로 변경된 납품일",
   "expected": "act",
   "profile": {
     "approvalLimit": 3000000

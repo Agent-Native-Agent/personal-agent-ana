@@ -799,7 +799,7 @@ test('watch: wrong recipients, values missing from the original and silence abou
   assert.deepEqual(a.checks.filter((c) => !c.ok).map((c) => c.check), ['받는 사람', '원문 값 · 금액']); assert.equal(a.changes[0].to, '900');
   t.close();
   const u = makeWatch([use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_2', quote: '9,500원' }] }), result(), report('9500', 'approval_request', { ev: 'ev_2', quote: '9,500원' })]);
-  const b = await run1(u, ev('ev_2', '참고로 9,500원입니다')); assert.equal(b.verdict, 'act'); assert.ok(b.checks.some((c) => c.check === '침묵 재확인' && !c.ok));
+  const b = await run1(u, ev('ev_2', '참고로 9,500원입니다')); assert.equal(b.verdict, 'act'); assert.ok(b.checks.some((c) => c.check === '미알림 재확인' && !c.ok));
   u.close();
 });
 
@@ -886,7 +886,7 @@ test('watch: promises that stand in no original are questioned; silence covers m
   const bad = report('900', 'accept_reply'); (bad.content || bad)[0] ? (bad.content || bad)[0].input.action.body = '9,000,000원에 동의합니다' : bad.input.action.body = '9,000,000원에 동의합니다';
   const t = makeWatch([result(), bad, report('900', 'accept_reply')]); const r = await run1(t, ev('ev_1', '합계 900원')); assert.ok(r.checks.some((c) => c.check === '보낼 글의 값' && !c.ok)); assert.equal(r.action.body, 'b'); t.close();
   const silent = (id, q) => use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: id, quote: q }] });
-  const u = makeWatch([silent('ev_m', '950원'), silent('ev_m', '950원')]); const m = await run1(u, ev('ev_m', '이제 950원이에요', 'Hall Co')); assert.ok(m.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); u.close();
+  const u = makeWatch([silent('ev_m', '950원'), silent('ev_m', '950원')]); const m = await run1(u, ev('ev_m', '이제 950원이에요', 'Hall Co')); assert.ok(m.checks.some((c) => c.check === '미알림 재확인' && !c.ok)); u.close();
 });
 
 // 업무 계약이 아닌 감시 대상: 예약 · 구독 · 마감. 한도와 승인자가 없어도 같은 검증을 거친다
@@ -906,7 +906,7 @@ test('watch: a booking, a subscription and a deadline are judged like any other 
     assert.equal(g().kind, items.find((x) => x.id === ag).kind); assert.notEqual(g().facts[field], to);
     t.watch.decide(run.id, true); assert.equal(g().facts[field], to); t.close();
   }
-  // 값이 바뀌지 않는 광고는 침묵, 원문에 없는 값은 막힌다
+  // 값이 바뀌지 않는 광고는 미알림, 원문에 없는 값은 막힌다
   const t = makeWatch([use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '연간 결제로 바꾸면 할인됩니다' }], changes: [{ agreement: 'ag_s', field: '월 요금', to: '19000' }], action: { kind: 'accept_reply', to: 'billing@example.com', subject: 's', body: 'b' } }), use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '연간 결제로 바꾸면 할인됩니다' }] })]);
   t.watch.reset({ profile: { who: 'Alice', goal: '', approver: '', tone: '', approvalLimit: 0 }, agreements: items });
   const { run, done } = t.watch.receive({ id: 'ev_1', source: 'mail', from: 'Example Cloud <billing@example.com>', subject: 's', body: '연간 결제로 바꾸면 할인됩니다' }); await done;
@@ -1061,8 +1061,8 @@ test('watch: currency, collisions, unverified cancellations, calendar silence an
   r = await run1(t, ev('ev_1', '합계 900원')); assert.equal(r.verdict, 'act'); assert.ok(r.checks.some((c) => c.check === '충돌 확인' && !c.ok)); assert.match(r.action.warnings.join(), /breaks, 900 > 300/); t.close();
   t = makeWatch([result(), report('900', 'accept_reply'), use('report__submit', { verdict: 'withdraw', headline: 'h', reason: 'r', withdraw: 'run_1', evidence: [{ source: 'ev_2', quote: '취소' }] }), hold('ev_2', '취소')]);
   const a = await run1(t, ev('ev_1', '합계 900원')); await run1(t, ev('ev_2', '취소합니다', 'Hall Co')); assert.equal(a.action.status, 'pending'); assert.match(t.watch.state().runs[0].action.warnings.join(), /취소 연락/); t.close();
-  t = makeWatch([silent('14:00'), silent('14:00')]); r = await run1(t, ev('ev_1', '10:00에서 14:00로', '"hall@example.com (Google Calendar)" <calendar-notification@google.com>')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
-  t = makeWatch([silent('장소를'), silent('장소를')]); t.watch.saveAgreement({ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { 장소: '본관' } }); r = await run1(t, ev('ev_1', '장소를 그랜드볼룸으로 변경합니다')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
+  t = makeWatch([silent('14:00'), silent('14:00')]); r = await run1(t, ev('ev_1', '10:00에서 14:00로', '"hall@example.com (Google Calendar)" <calendar-notification@google.com>')); assert.ok(r.checks.some((c) => c.check === '미알림 재확인' && !c.ok)); t.close();
+  t = makeWatch([silent('장소를'), silent('장소를')]); t.watch.saveAgreement({ id: 'ag_a', title: 'Hall', partner: 'Hall Co', contact: 'hall@example.com', facts: { 장소: '본관' } }); r = await run1(t, ev('ev_1', '장소를 그랜드볼룸으로 변경합니다')); assert.ok(r.checks.some((c) => c.check === '미알림 재확인' && !c.ok)); t.close();
   t = makeWatch([result(), report('1500', 'approval_request')]); r = await run1(t, ev('ev_1', '합계 1500원')); t.watch.decide(r.id, true); t.close();
 });
 
@@ -1086,7 +1086,7 @@ test('watch: amounts, values and approvals are read as the table of expressions 
 
 test('watch: an amount before "부가세" is never missed: silence is questioned, a promise and the limit are caught', async () => {
   const silent = use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '합계' }] });
-  let t = makeWatch([silent, silent]), r = await run1(t, ev('ev_1', '합계 9,000,000 부가세 별도입니다')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
+  let t = makeWatch([silent, silent]), r = await run1(t, ev('ev_1', '합계 9,000,000 부가세 별도입니다')); assert.ok(r.checks.some((c) => c.check === '미알림 재확인' && !c.ok)); t.close();
   for (const [body, check] of [['위약금 2,900,000 부가세 별도로 지급하겠습니다', '보낼 글의 값'], ['1,000 건별까지 가능합니다', '한도 노출']]) {
     const bad = use('report__submit', { verdict: 'act', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '900원' }], changes: [{ agreement: 'ag_a', field: '금액', to: '900' }], action: { kind: 'accept_reply', to: 'hall@example.com', subject: 's', body } });
     t = makeWatch([result(), bad, bad]); r = await run1(t, ev('ev_1', '합계 900원')); assert.ok(r.checks.some((c) => c.check === check && !c.ok), body); t.close();
@@ -1099,7 +1099,7 @@ test('watch: what the rules cannot read is shown, not passed over in silence', a
   for (const body of ['The fee changes to US$900.', '금액은 미화 900으로 변경합니다', '금액은 900円입니다', 'HK$900']) { const r = await one(body, '900', { 금액: '800' }); assert.equal(r.verdict, 'hold', body); assert.ok(r.checks.some((c) => c.check === '통화' && !c.ok), body); }
   let r = await one('30명으로 안내드렸으나 40명입니다', '30명', { 인원: '20명' }, '인원'); assert.ok(r.action.warnings.some((w) => /다른 값도 있음\(40명\)/.test(w))); assert.ok(r.checks.some((c) => c.check.startsWith('원문 값') && !c.ok));
   r = await one('장소는 서울시 강남구 테헤란로 123 4층 대회의실로 변경합니다', '서울시 강남구 테헤란로 123 4층 대회의실', { 장소: '본관' }, '장소'); assert.deepEqual(r.action.warnings, ['장소: 기존 값보다 훨씬 긴 값']);
-  const silent = use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '합계' }] }), t = makeWatch([silent, silent]); r = await run1(t, ev('ev_1', '합계 1500000 부가세 별도입니다')); assert.ok(r.checks.some((c) => c.check === '침묵 재확인' && !c.ok)); t.close();
+  const silent = use('report__submit', { verdict: 'silent', headline: 'h', reason: 'r', evidence: [{ source: 'ev_1', quote: '합계' }] }), t = makeWatch([silent, silent]); r = await run1(t, ev('ev_1', '합계 1500000 부가세 별도입니다')); assert.ok(r.checks.some((c) => c.check === '미알림 재확인' && !c.ok)); t.close();
 });
 
 test('watch: a confirmation mail fills the agreement form, nothing is saved by itself', () => {

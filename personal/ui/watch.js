@@ -10,7 +10,7 @@
   const say = (m) => (typeof toast === 'function' ? toast(m) : console.log(m));
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const val = (k, v) => (/^\d{4,}$/.test(v) ? `${Number(v).toLocaleString()}원` : v);
-  const VERDICT = { act: '제안', silent: '침묵', hold: '보류', withdraw: '철회' }, STATUS = { pending: '결정 대기', approved: '승인함', rejected: '거절함', withdrawn: '철회됨' };
+  const VERDICT = { act: '제안', silent: '미알림', hold: '보류', withdraw: '철회' }, STATUS = { pending: '결정 대기', approved: '승인함', rejected: '거절함', withdrawn: '철회됨' };
   const SOURCE = { mail: '메일', file: '파일', calendar: '일정', message: '메신저' };
   const TOOL = { events__read: '이벤트 원문 읽기', events__search: '이전 이벤트 검색', agreements__list: '감시 대상 조회', agreements__get: '감시 대상 상세 · 이력 조회', decisions__list: '지난 결정 조회', write_file: '결과물 작성', report__submit: '판단 제출', write_todos: '계획 세우기', read_file: '파일 읽기', task: '영향 검토 맡기기', edit_file: '결과물 고치기' };
   async function call(method, path, body) {
@@ -34,7 +34,7 @@
   const sendBtns = (r) => `<div class="pw-btns"><button class="pa-btn" data-copy="${esc(r.id)}">복사</button>${addr(r.action.to) ? `<a class="pa-btn pri" href="mailto:${esc(encodeURIComponent(addr(r.action.to)).replace('%40', '@'))}?subject=${encodeURIComponent(r.action.subject)}&amp;body=${encodeURIComponent(r.action.body)}">메일 앱으로 열기</a>` : ''}${space === 'mine' && data.gmailReady ? (r.action.draftAt ? '<span class="pw-src">Gmail 초안으로 저장함</span>' : `<button class="pa-btn" data-draft="${esc(r.id)}">${r.source && r.source.inGmail && addr(r.source.from) === addr(r.action.to) ? 'Gmail 답장 초안 저장' : 'Gmail 초안 저장'}</button>`) : ''}</div>`;
   const holdCard = (r) => `<article class="pw-card hold" data-run="${esc(r.id)}"><h3>${esc(r.headline)}</h3><p>${esc(r.reason)}</p>${r.source ? `<p class="pw-src">${esc(r.source.from || '')} · ${esc(r.source.subject)}</p>` : ''}${space === 'mine' ? '<div class="pw-btns"><button class="pa-btn" data-ack>확인함</button><button class="pa-btn pri" data-retry>다시 판단</button></div>' : ''}</article>`;
   // 서버가 반려한 이유(모델에게는 영어로 돌려준다)를 화면에는 우리말로 적는다
-  const WHY = { '근거 인용': '원문에 없는 문장을 인용함', '등록 값 대조': '등록한 항목 · 형식과 맞지 않음', '중복 알림': '이미 알린 변경', '금액 한도': '한도와 행동이 맞지 않음', '받는 사람': '등록된 상대나 승인자가 아닌 주소', '결과물': '결과물을 작성하지 않음', '행동': '행동에 필요한 값이 빠짐', '형식': '필수 항목이 빠짐', '철회 대상': '철회할 수 없는 제안', '철회 권한': '상대가 아닌 사람의 철회', '정정 안내': '보낸 요청을 정정하는 글이 빠짐', '침묵 재확인': '처음 보는 금액 · 날짜 · 시각이 있어 다시 확인시킴', '보낸 사람': '보낸 사람 칸에 주소가 둘 이상', '승인자의 답': '거절로 읽히는 말이 있어 다시 확인시킴', '보낼 글의 값': '원문 · 등록 값에 없는 값을 약속함', '영향 검토': '제출한 값을 영향 검토에 맡기지 않음', '작성 규칙': '검토 뒤에 작성 규칙을 읽지 않음', '한도 노출': '상대에게 보낼 글에 한도 금액이 들어 있음', '통화': '원문의 통화가 등록 값과 다름', '충돌 확인': '영향 검토에서 충돌을 찾았는데 수락하려 함', '승인 대상': '어느 승인 요청에 대한 답인지 다시 확인시킴', '승인 금액': '승인자의 답에 다른 금액이 있어 다시 확인시킴' };
+  const WHY = { '근거 인용': '원문에 없는 문장을 인용함', '등록 값 대조': '등록한 항목 · 형식과 맞지 않음', '중복 알림': '이미 알린 변경', '금액 한도': '한도와 행동이 맞지 않음', '받는 사람': '등록된 상대나 승인자가 아닌 주소', '결과물': '결과물을 작성하지 않음', '행동': '행동에 필요한 값이 빠짐', '형식': '필수 항목이 빠짐', '철회 대상': '철회할 수 없는 제안', '철회 권한': '상대가 아닌 사람의 철회', '정정 안내': '보낸 요청을 정정하는 글이 빠짐', '미알림 재확인': '처음 보는 금액 · 날짜 · 시각이 있어 다시 확인시킴', '보낸 사람': '보낸 사람 칸에 주소가 둘 이상', '승인자의 답': '거절로 읽히는 말이 있어 다시 확인시킴', '보낼 글의 값': '원문 · 등록 값에 없는 값을 약속함', '영향 검토': '제출한 값을 영향 검토에 맡기지 않음', '작성 규칙': '검토 뒤에 작성 규칙을 읽지 않음', '한도 노출': '상대에게 보낼 글에 한도 금액이 들어 있음', '통화': '원문의 통화가 등록 값과 다름', '충돌 확인': '영향 검토에서 충돌을 찾았는데 수락하려 함', '승인 대상': '어느 승인 요청에 대한 답인지 다시 확인시킴', '승인 금액': '승인자의 답에 다른 금액이 있어 다시 확인시킴' };
   for (const [o, n] of [['대장 대조', '등록 값 대조'], ['결재 한도', '금액 한도'], ['결재자의 답', '승인자의 답'], ['결재 대상', '승인 대상'], ['결재 금액', '승인 금액']]) WHY[o] = WHY[n];   // 이름을 바꾸기 전의 기록
   const EXAMPLES = [['대관 계약', '계약', 'Riverside Hall', '금액: 2400000\n시작: 2027-01-15 13:00\n종료: 2027-01-15 18:00\n장소: 3층 세미나홀'], ['항공 예약', '예약', 'Example Air', '출발: 2027-02-03 09:40\n편명: EX 721\n요금: 380000'], ['구독 서비스', '구독', 'Example Cloud', '월 요금: 22000\n결제일: 매월 5일\n요금제: Pro'], ['과제 마감', '마감', 'Bob 교수', '마감: 2027-03-12 18:00\n분량: 10쪽\n제출처: 학과 게시판']];
   const why = (c) => (c.ok ? c.detail || '' : WHY[c.check] || (/^원문 값/.test(c.check) ? '새 값이 원문에서 확인되지 않음' : /^금액 단위/.test(c.check) ? '기존 값과 20배 넘게 차이 나 단위와 통화를 다시 확인시킴' : /^값의 모양/.test(c.check) ? '값에 설명이나 주장이 섞여 있을 수 있어 다시 확인시킴' : /^값의 근거/.test(c.check) ? '새 값이 적힌 문장을 인용하지 않음' : ''));
@@ -82,7 +82,7 @@
   function demoBar() {
     const d = data.demo; if (!d) return '';
     const next = d.steps[d.position];
-    return `<div class="pw-demo"><div><b>${esc(d.title)}</b><span class="pw-src">지어낸 데이터 · 기록된 모델 응답 재생 · 검증과 승인은 실제 코드</span></div>
+    return `<div class="pw-demo"><div><b>${esc(d.title)}</b><span class="pw-src">가상 데이터, 기록된 모델 응답 재생, 검증과 승인은 실제 코드</span></div>
       <div class="pw-steps">${d.steps.map((s, i) => `<i class="${i < d.position ? 'done' : i === d.position ? 'now' : ''}" title="${esc(s.label)}"></i>`).join('')}</div>
       <div class="pw-btns"><button class="pa-btn pri" data-demo="next" ${next && !data.busy ? '' : 'disabled'}>${data.busy ? '판단하는 중' : next ? `다음: ${esc(next.label)}` : '끝'}</button>
       <button class="pa-btn" data-demo="a" ${data.busy ? 'disabled' : ''}>처음부터</button><button class="pa-btn" data-demo="b" ${data.busy ? 'disabled' : ''}>한도 500만 원으로</button><button class="pa-btn" data-demo="c" ${data.busy ? 'disabled' : ''}>판단 기준 추가</button></div></div>`;
@@ -91,7 +91,7 @@
     const runs = data.runs, wait = runs.filter((r) => r.action && r.action.status === 'pending'), holds = runs.filter((r) => r.verdict === 'hold' && !r.ackAt), p = data.profile, left = runs.filter((r) => (data.open || []).includes(r.id));
     if (space === 'mine') { tell([...wait, ...holds]); remind([...wait, ...left]); const n = item.querySelector('.pa-watch-n'); const k = wait.length + holds.length; n.hidden = !k; n.textContent = k; }
     pane.querySelectorAll('[data-space]').forEach((b) => b.classList.toggle('on', b.dataset.space === space));
-    w('sub').textContent = `감시 대상 ${data.agreements.length}건 · 판단 ${runs.length}건 · 침묵 ${runs.filter((r) => r.verdict === 'silent').length}건`;
+    w('sub').textContent = `감시 대상 ${data.agreements.length}건 · 판단 ${runs.length}건 · 미알림 ${runs.filter((r) => r.verdict === 'silent').length}건`;
     const now = JSON.stringify([space, data, editing]); if (now === sig) return; sig = now;
     const body = w('body'), top = body.scrollTop, ta = body.querySelector('[data-body]'), at = document.activeElement, focus = ta && at && at.closest('.pw-mail') ? [at.matches('[data-body]') ? '[data-body]' : '[data-subject]', at.selectionStart, at.selectionEnd] : null;
     if (ta) draft = { subject: body.querySelector('[data-subject]').value, body: ta.value };   // 고치는 중에 새 이벤트가 와도 쓰던 글을 지킨다

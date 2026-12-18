@@ -1,6 +1,6 @@
 {
   "scenario": "a",
-  "label": "수정 견적 철회",
+  "label": "수정 견적 취소",
   "expected": "withdraw",
   "profile": {
     "approvalLimit": 3000000

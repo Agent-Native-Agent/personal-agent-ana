@@ -121,7 +121,7 @@ function places(v, text) {
 const stands = (v, text) => !flat(v) || places(v, text).length > 0;
 // "900원이 아니라 950원"에서 아니라고 한 금액 · 날짜 · 시각을 뺀다
 const affirmed = (text) => flat(text).replace(new RegExp(`\\d[\\d,.:/-]*\\s?(?:월\\s?\\d{1,2}일|(?:억|천만|백만|십만|만|천)?\\s?원|일|시(?:\\s?\\d{1,2}분|\\s?반)?)?${NOT_KO}`, 'g'), ' ');
-// 글에 나온 금액 · 날짜 중 이미 아는 값에 없는 것. all 이면 시각과 호수 · 층도 본다(침묵으로 끝내기 전에 되묻는 데 쓴다)
+// 글에 나온 금액 · 날짜 중 이미 아는 값에 없는 것. all 이면 시각과 호수 · 층도 본다(미알림으로 끝내기 전 재확인에 쓴다)
 function unknownValues(text, known, all = false) {
   const key = (a) => `${a.cur || ''}${a.value}`, money = new Set(known.flatMap((v) => amountsIn(v).map(key))), days = known.flatMap((v) => daysIn(v)).filter((x) => x.m).map((x) => `${x.m}/${x.d}`);
   const times = new Set(all ? known.flatMap((v) => [...timesIn(v)]) : []), hhmm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`, rooms = (v) => [...flat(v).matchAll(/(?<!\d)(\d{1,4})\s?(호|층)(?![가-힣]*차)/g)].map((m) => m[1] + m[2]), seen = new Set(all ? known.flatMap(rooms) : []);

@@ -1,6 +1,6 @@
 'use strict';
 // 변경 감시 — 이벤트(파일 도착 · 메일 · 일정 변경)가 오면 감시 대상의 등록 값과 비교해, 등록한 값이 실제로 바뀌었을 때만 말한다.
-//   이벤트 → 사전 차단(모델 호출 없음) → DeepAgents 판단(읽기 도구로 원문 · 등록 값 · 지난 결정 확인) → 서버 검증 → 침묵 | 보류 | 철회 | 결과물 + 승인 카드
+//   이벤트 → 사전 차단(모델 호출 없음) → DeepAgents 판단(읽기 도구로 원문 · 등록 값 · 지난 결정 확인) → 서버 검증 → 미알림 | 보류 | 철회 | 결과물 + 승인 카드
 // 모델은 제안만 한다. 근거 인용 · 이전 값 · 중복 · 금액 한도는 서버가 다시 확인하고, 승인 전에는 등록 값도 발신함도 바뀌지 않는다.
 // 데이터: <dir>/state.json(프로필 · 등록 값 · 이벤트 · 실행 기록), <dir>/inbox/(여기에 파일을 넣으면 이벤트), <dir>/outbox/(승인된 발신문)
 const fs = require('node:fs');
@@ -219,11 +219,11 @@ function createWatch({ dir, store, getProvider, emit = () => {}, notify = null, 
       const who = flat(event.from).toLowerCase(), calendar = viaCalendar(event.from), named = addresses(event.from), mine = st.agreements.filter((a) => a.status === 'active' && (calendar ? named.includes(emailOf(a.contact)) || (a.partner && who.includes(a.partner.toLowerCase())) : sender ? emailOf(a.contact) === sender : a.partner && who.includes(a.partner.toLowerCase())));
       const known = [event.at.slice(0, 10), ...st.agreements.flatMap((a) => [...Object.values(a.facts), ...a.history.flatMap((h) => [h.from, h.to])]), ...st.runs.filter((r) => r.id !== run.id).flatMap((r) => (r.changes || []).map((c) => c.to))];
       const odd = mine.length ? unknownValues(text, known, true) : [];
-      const why = odd.length && once('침묵 재확인', `the event comes from a party to ${mine.map((a) => a.title).join(', ')} and mentions ${odd.join(', ')}, which is neither an agreed value nor reported before. If an agreed value changes, act; if it is unclear, hold; if it truly concerns nothing agreed, submit silent again`, `처음 보는 값 ${odd.join(', ')} 확인 뒤 침묵`);
+      const why = odd.length && once('미알림 재확인', `the event comes from a party to ${mine.map((a) => a.title).join(', ')} and mentions ${odd.join(', ')}, which is neither an agreed value nor reported before. If an agreed value changes, act; if it is unclear, hold; if it truly concerns nothing agreed, submit silent again`, `처음 보는 값 ${odd.join(', ')} 확인 뒤 미알림`);
       // 장소처럼 글자로 된 항목: 항목 이름과 바뀐다는 말이 한 문장에 있으면 되묻는다
       const lines = text.split(/[.\n]/).filter(changeTalk), worded = mine.flatMap((g) => Object.entries(g.facts)).filter(([k, v]) => lines.some((x) => x.includes(k) || (!/^[\d\s.,:-]*$/.test(v) && flat(v).length > 1 && x.includes(flat(v))))).map(([k]) => k);
-      if (!odd.length && worded.length) once('침묵 재확인', `the event comes from a party to an agreement and speaks of a change of ${[...new Set(worded)].join(', ')}. If the agreed value changes, act; if it is unclear, hold; if it was settled before, submit silent again`, `${[...new Set(worded)].join(', ')} 변경 여부 확인 뒤 침묵`);
-      else if (!odd.length) ok('침묵 재확인', mine.length ? '' : '해당 없음 · 상대의 연락이 아님');
+      if (!odd.length && worded.length) once('미알림 재확인', `the event comes from a party to an agreement and speaks of a change of ${[...new Set(worded)].join(', ')}. If the agreed value changes, act; if it is unclear, hold; if it was settled before, submit silent again`, `${[...new Set(worded)].join(', ')} 변경 여부 확인 뒤 미알림`);
+      else if (!odd.length) ok('미알림 재확인', mine.length ? '' : '해당 없음 · 상대의 연락이 아님');
       return out;
     }
     if (p.verdict === 'hold') return out;

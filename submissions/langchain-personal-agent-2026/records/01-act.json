@@ -1,6 +1,6 @@
 {
   "scenario": "a",
-  "label": "한도를 넘는 수정 견적",
+  "label": "한도 초과 수정 견적",
   "expected": "act",
   "profile": {
     "approvalLimit": 3000000

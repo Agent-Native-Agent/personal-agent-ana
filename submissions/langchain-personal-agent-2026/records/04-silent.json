@@ -1,6 +1,6 @@
 {
   "scenario": "a",
-  "label": "진행 상황 공유",
+  "label": "진행 상황 안내",
   "expected": "silent",
   "profile": {
     "approvalLimit": 3000000
@@ -103,7 +103,7 @@
         "detail": "2건 원문 일치"
       },
       {
-        "check": "침묵 재확인",
+        "check": "미알림 재확인",
         "ok": true
       }
     ],

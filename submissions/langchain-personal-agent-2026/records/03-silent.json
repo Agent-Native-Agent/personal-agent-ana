@@ -1,6 +1,6 @@
 {
   "scenario": "a",
-  "label": "같은 사실, 다른 채널과 문장",
+  "label": "같은 내용을 메신저로 재수신",
   "expected": "silent",
   "profile": {
     "approvalLimit": 3000000
@@ -148,7 +148,7 @@
         "detail": "2건 원문 일치"
       },
       {
-        "check": "침묵 재확인",
+        "check": "미알림 재확인",
         "ok": true
       }
     ],

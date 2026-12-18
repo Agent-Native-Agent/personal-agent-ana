@@ -14,7 +14,7 @@ const here = __dirname, live = process.argv.includes('--live'), save = process.a
 const scenario = JSON.parse(fs.readFileSync(path.join(here, 'example/scenario.json'), 'utf8'));
 const tapeFile = path.join(here, 'example/recordings.json');
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : '';
-const VERDICT = { act: '행동', silent: '침묵', hold: '보류', withdraw: '철회' };
+const VERDICT = { act: '조치', silent: '미알림', hold: '보류', withdraw: '철회' };
 
 (async () => {
   if (save && !live) throw new Error('--save 는 --live 와 함께만 씁니다');

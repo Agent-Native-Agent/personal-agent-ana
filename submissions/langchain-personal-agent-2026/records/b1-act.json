@@ -1,6 +1,6 @@
 {
   "scenario": "b",
-  "label": "같은 수정 견적 · 한도 500만 원",
+  "label": "같은 수정 견적, 한도 500만 원",
   "expected": "act",
   "profile": {
     "approvalLimit": 5000000

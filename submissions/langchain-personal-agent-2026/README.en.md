@@ -18,14 +18,28 @@ Team **타이리매니저** (Tyri Manager)
 | Theme | "Can it notice what needs doing without being asked every time, and prepare a next step that actually helps?" |
 | Our answer | Compare each incoming event with the watch list, notice only changed values, prepare a change table and a message, then wait for approval |
 
+## At a glance
+
+Someone who handles appointments with several vendors or institutions alone keeps running into the same thing: a price, a date or a place that was already settled changes in one line of a mail. The change sits in the middle of a long message or a one-line chat, and the same news arrives several times, so each time one has to check whether it was already handled.
+
+With Tyri, the user registers the values worth watching as "watched items". Whenever a mail, a message or a calendar notice arrives, Tyri compares it with those values. Only when a value really changed does it lay out what changed in a table and write the reply or the approval request, and then it waits for the user's approval. When nothing changed it stays silent and only logs the reason.
+
+The judgment is made by LangChain Deep Agents. The model's result is not taken on trust: the server checks the quoted evidence, the current value, the amount limit and the recipient once more before anything is shown. What is sent and which registered value changes remains the user's decision to the end.
+
+The current setup was run with a real model on the 11 example events and on a separate set of 24 cases, and every verdict matched the expected one. We wrote the cases and the answers ourselves, so this is not accuracy on real work mail. What could not be verified is listed under "Limits".
+
+## What is submitted
+
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay a run recorded through the Azure OpenAI connector; screens, checks and approvals run live
+- Video (narration and captions): [English](demo.en.mp4) · [한국어](demo.mp4). The narration is synthesized speech. Model answers replay a run recorded through the Azure OpenAI connector; screens, checks and approvals run live
 - Eleven run records: [records/](records) (in Korean): current setup, Azure OpenAI connector (`gpt-chat-latest`)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
 - Code: [personal/watch.js](../../personal/watch.js) · skills [personal/skills/](../../personal/skills) · UI [personal/ui/watch.js](../../personal/ui/watch.js) · tests [personal/personal.test.cjs](../../personal/personal.test.cjs)
 
 ## Scope
+
+The example is about three contracts of someone preparing a workshop, but the feature is not tied to contracts. A watched item is a name and a few "field: value" lines, so the departure time of a flight, the monthly fee of a subscription or an assignment deadline are watched the same way. The table shows what was checked for each area, and how.
 
 | Kind | Watched items, for example | Checked by |
 |---|---|---|
@@ -41,7 +55,9 @@ Team **타이리매니저** (Tyri Manager)
 
 ## Model connectors
 
-Agent, tools and server checks stay the same; only the model is swapped in settings. Deep Agents uses a single LangChain chat-model adapter, and the adapter calls the chosen connector.
+The model call is separated into connectors so that the agent is not tied to one model. Agent, tools and server checks stay the same; only the model is swapped in settings. Deep Agents uses a single LangChain chat-model adapter, and the adapter calls the connector the user chose.
+
+The earlier setup was run with Claude (claude-opus-5-5) and the current one with Azure OpenAI (gpt-chat-latest); in both, all 24 evaluation verdicts matched the expected ones. Setup and model changed together, so this does not rank the models.
 
 | Connector | How it connects | Verified with |
 |---|---|---|
@@ -56,6 +72,10 @@ Agent, tools and server checks stay the same; only the model is swapped in setti
 
 ## The service
 
+A day goes like this. In the morning the brief cards show the changes waiting for a decision first. Asked "anything for me to decide today?", the chat answers from the change watch. Longer work such as preparing the workshop lives in its own session with a plan and working files.
+
+When a change is detected, one card shows the change table, the quoted evidence and the message to send. The user edits the message, then approves or declines; declined or unanswered changes stay listed as unresolved so they are not forgotten.
+
 | | |
 |---|---|
 | ![Morning brief](build/shots/app-brief.jpg) Morning brief: pending decisions first | ![Main chat](build/shots/app-ask.jpg) Answers “anything for me to decide today?” |
@@ -64,9 +84,15 @@ Agent, tools and server checks stay the same; only the model is swapped in setti
 
 ## Architecture
 
+The app is the Work screen in the browser and a single Node server. Inside the server a chat agent and a change-watch agent both run on Deep Agents. They read outside material through connectors (notes, files, web, Gmail, Calendar) and call the model connector chosen in settings through one model adapter. What the change-watch agent submits must pass the server checks before it is shown, and watched items and the run log are stored in a data folder on this computer.
+
 ![Architecture](build/svg/systemEn.svg)
 
 ## How Deep Agents is used
+
+Deep Agents was chosen to leave the judgment to the model while keeping its permissions narrow. The user's goal, limit and tone are passed as a memory file, so the agent behaves differently for each person without code changes. The writing rules are three skills; the agent decides what to do and then reads only the rule for that action.
+
+Whether a change collides with another appointment is worked out by a sub-agent that never sees the mail. Writing is allowed for one result file only, so instructions hidden in a mail cannot alter memory or skills. Middleware records whether the order check, rule, submit was kept, and the server refuses a submission that breaks it.
 
 ![Deep Agents composition](build/svg/deepEn.svg)
 
@@ -83,6 +109,8 @@ Agent, tools and server checks stay the same; only the model is swapped in setti
 
 ## How it works
 
+This is the order in which one event is handled. Before the model is called, the server checks whether the same original was already received, which avoids needless calls. The model's result is then verified by the server; a failed check goes back with the reason, and after three refusals the event is put on hold without any action.
+
 1. An event arrives: a file in the inbox folder, manual entry, example replay, or Gmail (optional)
 2. If the original is identical to one already received, it stays silent without calling the model
 3. Deep Agents reads the original, the watch list and past decisions, compares them and writes the result
@@ -92,6 +120,8 @@ Agent, tools and server checks stay the same; only the model is swapped in setti
 7. When the approver answers, or the user presses 승인 받음 (approval received), a confirmation to the other side is drafted. The user reads the approver’s sentence and confirms that it is a yes. If a change is cancelled after a request was sent, a correction is drafted
 
 ## Run
+
+The same scenes can be reproduced without a key. Replay uses recorded model responses only; Deep Agents, the tools, the server checks and the approval code run for real. To run with a real model again, choose the model connector with environment variables.
 
 Node.js 24.13.1 or later.
 
@@ -122,6 +152,8 @@ For your own work: `npm start`, register a model connector (System › Settings)
 
 ## Run records
 
+The example is nine messages Alice receives while preparing a January 15 workshop, plus two runs of the same mail with only her criteria changed. Of the nine, the agent made a proposal for three, stayed silent on five and withdrew an earlier proposal once. The two extra runs show that the same mail gets a different answer for a different user.
+
 | Record | Event | Verdict |
 |---|---|---|
 | 01-act | Revised quote above the limit | Approval request prepared |
@@ -140,7 +172,7 @@ One run of the current setup through the Azure OpenAI connector (`gpt-chat-lates
 
 ## Evaluation set
 
-Three people (work, daily life, study), 24 cases. The expected verdicts were committed before the first run.
+A separate set checks the judgment with three people who do not appear in the example (a translator, an employee preparing a move, a graduate student in a thesis term), 24 cases in all. The expected verdicts were committed before the first run so that answers could not be fitted to results, and in all four runs the 24 verdicts matched.
 
 | Setup | Model connector | Match | Cost |
 |---|---|---|---|
@@ -177,7 +209,9 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 - Built during the hackathon: the personal agent in `personal/`, and `connectors/`
 - Core of this entry: `personal/watch.js`, `personal/submissions.js`, `personal/ui/watch.js`, `personal/ui/submissions.js`, and this folder
 
-## Known limits
+## Limits
+
+What could not be verified, and what was left out on purpose, is listed as it is.
 
 - Approved messages go to the mail app or a Gmail draft. The user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.

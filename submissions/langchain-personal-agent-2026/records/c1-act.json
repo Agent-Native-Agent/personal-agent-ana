@@ -1,6 +1,6 @@
 {
   "scenario": "c",
-  "label": "같은 강연 시각 변경 · 기준 추가",
+  "label": "같은 강연 시각 변경, 기준 추가",
   "expected": "act",
   "profile": {
     "approvalLimit": 3000000,

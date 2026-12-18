@@ -5,7 +5,7 @@
 - **Work 탭이 곧 채팅입니다.** 왼쪽에 세션 목록(늘 있는 *메인* 세션과, 내가 만들거나 에이전트가 주제·미션별로 여는 세션), 오른쪽에 대화. 모든 세션이 기억·도구·권한을 함께 씁니다.
 - **ANA 코딩 채팅은 버튼 하나 뒤에 있습니다**(오른쪽 아래). 이 앱을 키우는 tmux 속 코딩 에이전트입니다 — 개인 에이전트가 못 하는 연결이나 기능을 만들어 달라고 하면 됩니다.
 - **연결은 꽂는 구조입니다.** `connectors/` 아래 폴더 하나가 연결 하나이고, 자기 도구를 선언합니다. 지금 들어 있는 것: 메모·할 일(로컬), 웹 검색, 웹 페이지 읽기, 내가 고른 폴더의 파일. 이미지·PDF·텍스트 파일을 붙일 수 있고, 검색한 답 아래에 출처가 붙으며, System › Usage 에서 사용량을 보고 월 예산 한도를 정하고, 버튼 하나로 대화를 ANA 코딩 채팅에 넘길 수 있습니다. 바깥을 바꾸는 도구는 승인을 기다립니다.
-- **변경 감시.** 계약 · 예약 · 구독 · 마감처럼 지켜볼 금액 · 날짜 · 장소를 등록해 두면, 파일이나 메일이 도착할 때 비교해 실제로 바뀐 경우에만 보낼 글과 함께 알립니다. 키 없이 예제 재생: `node submissions/langchain-personal-agent-2026/replay.cjs`. 타이리 퍼스널 에이전트(팀 타이리매니저) — 2026 LangChain Personal Agent Hackathon(랭체인코리아 주최) 제출작: [출품 자료](submissions/langchain-personal-agent-2026/README.md).
+- **변경 감시.** 계약·예약·구독·마감처럼 확인이 필요한 금액·날짜·장소를 등록하면, 파일이나 메일이 수신될 때 등록 값과 비교해 실제로 바뀐 경우에만 메시지 초안과 함께 알립니다. API 키 없이 예제 재생: `node submissions/langchain-personal-agent-2026/replay.cjs`. 타이리 퍼스널 에이전트(팀 타이리매니저)는 2026 LangChain Personal Agent Hackathon(랭체인코리아 주최) 제출작입니다. [출품 자료](submissions/langchain-personal-agent-2026/README.md).
 
 ```sh
 git clone https://github.com/Agent-Native-Agent/personal-agent-ana ~/ana/personal-agent-ana
@@ -14,7 +14,7 @@ npm ci
 npm start        # → http://127.0.0.1:8809  → Work
 ```
 
-모델은 설정의 모델 커넥터로 고릅니다: Claude API, Azure OpenAI, Microsoft Foundry 에 배포한 Claude(Azure 두 가지는 System › Settings 에 리소스와 키를 등록). Claude API 와 Azure OpenAI 커넥터는 실제 서비스로 실행해 확인했고, Foundry 의 Claude 는 가짜 응답 시험만 거쳤습니다. 처음 열면 Claude API 키를 붙여 넣습니다(또는 머신에 이미 있는 자격: `ant auth login`, `ANTHROPIC_API_KEY`). 키는 확인한 뒤 데이터 폴더(`ANA_DATA_DIR`, 기본 `.ana/`, 권한 600)에만 저장하고 다시 보여 주지 않습니다. `PERSONAL_PROVIDER=mock npm start` 는 바깥으로 아무것도 보내지 않는 연습 모드입니다. tmux 와 코딩 에이전트 CLI 는 ANA 채팅을 쓸 때만 필요합니다.
+모델은 설정의 모델 커넥터로 고릅니다: Claude API, Azure OpenAI, Microsoft Foundry 에 배포한 Claude(Azure 두 가지는 System › Settings 에 리소스와 키를 등록). Claude API 와 Azure OpenAI 커넥터는 실제 서비스로 실행해 확인했고, Foundry 의 Claude 는 모의 응답 시험만 수행했습니다. 처음 열면 Claude API 키를 붙여 넣습니다(또는 머신에 이미 있는 자격: `ant auth login`, `ANTHROPIC_API_KEY`). 키는 확인한 뒤 데이터 폴더(`ANA_DATA_DIR`, 기본 `.ana/`, 권한 600)에만 저장하고 다시 보여 주지 않습니다. `PERSONAL_PROVIDER=mock npm start` 는 바깥으로 아무것도 보내지 않는 연습 모드입니다. tmux 와 코딩 에이전트 CLI 는 ANA 채팅을 쓸 때만 필요합니다.
 
 개인 에이전트는 [DeepAgents](https://github.com/langchain-ai/deepagentsjs) 위에서 돌고(계획 · 작업 파일 · 하위 에이전트 · 요약) 고른 모델 커넥터로 모델을 부르며(내 계정으로 과금), ANA 채팅은 코딩 에이전트의 로그인(구독)을 씁니다. Gmail 과 Google Calendar 는 내 Google OAuth 클라이언트로 연결합니다([설정 방법](docs/personal-agent/google-setup.md)). 계획과 설계: [docs/personal-agent/PRD.md](docs/personal-agent/PRD.md).
 
