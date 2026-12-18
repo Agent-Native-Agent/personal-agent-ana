@@ -2,7 +2,7 @@
 
 [한국어](README.md) · **English**
 
-A personal agent that notices when an agreement changes and prepares the message to send
+A personal agent that notices when a value you registered changes (a contract, a booking, a subscription, a deadline) and prepares the message to send
 
 Team **타이리매니저** (Tyri Manager)
 
@@ -16,7 +16,7 @@ Team **타이리매니저** (Tyri Manager)
 | Host · organizer · sponsors | LangChain KR · AIFactory · Hanbit N, Braincrew |
 | Task | Build a personal agent with LangChain Deep Agents that helps one person with work, study or daily life |
 | Theme | "Can it notice what needs doing without being asked every time, and prepare a next step that actually helps?" |
-| Our answer | Compare each incoming event with the agreement list, notice only changed values, prepare a change table and a message, then wait for approval |
+| Our answer | Compare each incoming event with the watch list, notice only changed values, prepare a change table and a message, then wait for approval |
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
 - Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live, except the order and report rules of the impact check
@@ -24,6 +24,19 @@ Team **타이리매니저** (Tyri Manager)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
 - Code: [personal/watch.js](../../personal/watch.js) · skills [personal/skills/](../../personal/skills) · UI [personal/ui/watch.js](../../personal/ui/watch.js) · tests [personal/personal.test.cjs](../../personal/personal.test.cjs)
+
+## Scope
+
+| Kind | Watched items, for example | Checked by |
+|---|---|---|
+| Contract | Venue, printed handouts, keynote talk | 11 recorded runs of the example |
+| Work, daily life, study | Translation deadline, moving cost, thesis defence date | Evaluation set of 24 cases, three real model runs |
+| Booking, subscription, deadline | Flight departure, monthly fee, assignment deadline | Server-check tests (no recorded model run) |
+
+- A watched item is a name, a kind, the other side and "field: value" lines. Kind and field names are free text; the add form offers four examples from different areas
+- The amount limit and the approver are optional. Left empty, the limit check is skipped
+- Items can be registered from the chat ("keep an eye on this booking"); they are saved after the approval card
+- The main screen is a general chat: sessions, connectors (Gmail, Calendar, web), skills and file work. The change watch is the part that notices things by itself
 
 ## The service
 
@@ -45,7 +58,7 @@ Team **타이리매니저** (Tyri Manager)
 |---|---|---|
 | memory | Goal, limit, tone and the user's own criteria in `/memory/AGENTS.md` | `personal/watch.js` |
 | skills | Rules for accepting, asking for an alternative and requesting approval. The matching one must be read after the impact check | `personal/skills/` |
-| subagents | `impact-checker` receives only agreement, field and new value and computes conflicts with other agreements. The server rewrites the request from the agreement list. The answer comes back through `responseFormat` as lists of collisions, tight spots and unaffected items, which the server compares with the submission. All writing denied | `personal/watch.js` |
+| subagents | `impact-checker` receives only item, field and new value and computes conflicts with other watched items. The server rewrites the request from the watch list. The answer comes back through `responseFormat` as lists of collisions, tight spots and unaffected items, which the server compares with the submission. All writing denied | `personal/watch.js` |
 | harness profile | Removes the default general-purpose sub-agent and unused file tools | `registerHarnessProfile` |
 | middleware | Rewrites the delegation, records the checked value and the order (check, rule, submit), logs every sub-agent call | `WatchGuard`, `WatchTrace` |
 | permissions | Writing is allowed only for `/result.md`, so text inside a mail cannot alter memory or skills | `personal/watch.js` |
@@ -56,11 +69,11 @@ Team **타이리매니저** (Tyri Manager)
 
 1. An event arrives: a file in the inbox folder, manual entry, example replay, or Gmail (optional)
 2. If the original is identical to one already received, it stays silent without calling the model
-3. Deep Agents reads the original, the agreement list and past decisions, compares them and writes the result
-4. The server checks the quoted evidence, current values, duplicates, the approval limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. Doubts, such as a value not found in the original, are asked together once (not counted as refusals), then shown with a warning. An amount above the limit can be accepted only after the approver has answered a request for that same amount, or the user has pressed "approval received". If the approver names another amount, approval is requested again for that amount, with the earlier sentence on the card
+3. Deep Agents reads the original, the watch list and past decisions, compares them and writes the result
+4. The server checks the quoted evidence, current values, duplicates, the amount limit, the recipient and that the change went through the impact check. Wrong proposals are returned; three refusals put the event on hold. Doubts, such as a value not found in the original, are asked together once (not counted as refusals), then shown with a warning. An amount above the limit can be accepted only after the approver has answered a request for that same amount, or the user has pressed "approval received". If the approver names another amount, approval is requested again for that amount, with the earlier sentence on the card
 5. Only a changed value produces an approval card, with a change table and a message. When turned on, notices on this computer report new proposals, holds and reply deadlines even with the page closed
-6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the agreement. A declined change is not proposed again and stays listed as unresolved. With Gmail connected, it can be saved as a reply draft in the same thread
-7. When the approver answers, or the user presses 결재 받음 (approval received), a confirmation to the vendor is drafted. The user reads the approver’s sentence and confirms that it is a yes. If a change is cancelled after a request was sent, a correction is drafted
+6. Approving saves the message to the outbox folder, offers it in the mail app and, for an acceptance, updates the watched item. A declined change is not proposed again and stays listed as unresolved. With Gmail connected, it can be saved as a reply draft in the same thread
+7. When the approver answers, or the user presses 승인 받음 (approval received), a confirmation to the other side is drafted. The user reads the approver’s sentence and confirms that it is a yes. If a change is cancelled after a request was sent, a correction is drafted
 
 ## Run
 
@@ -90,7 +103,7 @@ ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/eval/run.cj
 PERSONAL_PROVIDER=mock npm start
 ```
 
-For your own work: `npm start`, register a model key, then open Work › 변경 감시 (change watch) › 내 데이터 (my data). Fill in 내 기준 (my criteria) and 합의 추가 (add agreement), then use 이벤트 넣기 (add event) or save a file in the inbox folder shown on the page.
+For your own work: `npm start`, register a model key, then open Work › 변경 감시 (change watch) › 내 데이터 (my data). Fill in 내 기준 (my criteria) and 대상 추가 (add item), then use 이벤트 넣기 (add event) or save a file in the inbox folder shown on the page.
 
 ## Run records
 
@@ -100,7 +113,7 @@ For your own work: `npm start`, register a model key, then open Work › 변경 
 | 02-silent | Same mail received again | Silent, no model call |
 | 03-silent | Same fact by messenger | Silent |
 | 04-silent | Progress update | Silent |
-| 05-act | Talk start time moved | Acceptance → user approves → agreement updated |
+| 05-act | Talk start time moved | Acceptance → user approves → watched item updated |
 | 06-withdraw | Revised quote taken back | Proposal 01 withdrawn |
 | 07-act | Delivery moved past the event | Asks for an alternative → user declines |
 | 08-silent | Declined change announced again | Silent |
@@ -122,7 +135,7 @@ Three people (work, daily life, study), 24 cases. The expected verdicts were com
 
 We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct.
 
-After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the order and report rules of the impact check** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read agreements, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model. The check result is fixed too (no collision for acceptances, a collision for the rest), so this test only shows that correct proposals are not blocked.
+After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the order and report rules of the impact check** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read watched items, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model. The check result is fixed too (no collision for acceptances, a collision for the rest), so this test only shows that correct proposals are not blocked.
 
 | Test | Cases | Result |
 |---|---|---|
@@ -151,9 +164,10 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 - Approved messages go to the mail app or a Gmail draft. The user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
 - Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the order and report rules of the impact check; those are tested separately. Record c1 predates skills and the sub-agent.
+- Bookings, subscriptions and deadlines went through server-check tests only; there is no recorded model run for them. The recorded runs were made before the terms were renamed, so the model's Korean text in them still says 합의 (agreement) and 결재 (sign-off).
 - The server does not decide whether the approver said yes. The user confirms it from the sentence on the card.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
-- Agreements are entered on screen or by pasting a confirmation mail. The form takes only lines written as "item: value". Nothing is extracted from contracts.
+- Watched items are entered on screen or by pasting a confirmation mail. The form takes only lines written as "item: value". Nothing is extracted from contracts.
 - When a worded item such as a place changes without a word like "change" ("this time we meet in the annex"), the server may not question a silent verdict.
 - Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card.
 - The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux.

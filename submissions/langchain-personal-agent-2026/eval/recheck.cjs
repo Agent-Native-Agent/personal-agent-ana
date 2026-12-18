@@ -3,7 +3,7 @@
 // 저장된 검증 결과의 제출문(판단 · 근거 · 변경 · 글 · 결과물)을 지금의 서버 검증에 다시 통과시킨다. 키 불필요, 모델 호출 없음.
 // 모델의 판단을 다시 재는 것이 아니라, 검증 규칙을 바꾼 뒤에도 옳은 제안이 막히지 않는지 확인하는 용도다.
 // 저장된 제출문에는 영향 검토와 작성 규칙 읽기 단계가 없으므로, 관련 검사는 적용하지 않는다.
-// 따로, 행동 제출문에는 그 단계를 채워 넣고(위임 → 대장 읽기 → 작성 규칙 → 작성 → 제출) 모든 검사를 켠 채 한 번 더 통과시킨다. 채운 단계는 모델이 낸 것이 아니다.
+// 따로, 행동 제출문에는 그 단계를 채워 넣고(위임 → 등록 값 읽기 → 작성 규칙 → 작성 → 제출) 모든 검사를 켠 채 한 번 더 통과시킨다. 채운 단계는 모델이 낸 것이 아니다.
 //   node submissions/langchain-personal-agent-2026/eval/recheck.cjs
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { createStore } = require('../../../personal/store');
@@ -19,7 +19,7 @@ function scripted(c) {
       use('report__submit', { verdict: c.verdict, headline: c.headline, reason: c.reason, evidence: c.evidence, changes, ...(a ? { action: { kind: a.kind, to: a.to, subject: a.subject, body: a.body } } : {}) })] }; } };
 }
 
-// 검토 단계를 채운 가짜 모델. 검토 결과는 수락이면 충돌 없음, 대안 · 결재 요청이면 충돌 있음으로 고정한다. 되물으면 같은 응답을 한 번 더 낸다
+// 검토 단계를 채운 가짜 모델. 검토 결과는 수락이면 충돌 없음, 대안 · 승인 요청이면 충돌 있음으로 고정한다. 되물으면 같은 응답을 한 번 더 낸다
 const SKILL = { accept_reply: 'accept-change', ask_reply: 'ask-alternative', approval_request: 'request-approval' };
 function filled(c) {
   let n = 0, i = 0, looked = false, tries = 0; const use = (name, input) => ({ type: 'tool_use', id: `f${++n}_${name}`, name, input }), a = c.action;

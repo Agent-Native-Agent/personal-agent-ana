@@ -36,7 +36,7 @@ const VERDICT = { act: '행동', silent: '침묵', hold: '보류', withdraw: '�
     }
     const st = watch.state();
     for (const r of st.runs) { const s = play.steps.find((x) => x.event && x.event.id === r.event); records.push({ scenario: variant, label: s.label, expected: s.expect, profile: { approvalLimit: st.profile.approvalLimit, ...(st.notes.length ? { criteria: st.notes.map((n) => n.text) } : {}) }, event: st.events.find((e) => e.id === r.event), run: r }); }
-    if (variant === 'a') console.log(`   최종 합의 대장: ${st.agreements.map((a) => `${a.title} {${Object.entries(a.facts).map(([k, v]) => `${k} ${v}`).join(', ')}}`).join(' / ')}`);
+    if (variant === 'a') console.log(`   최종 감시 대상: ${st.agreements.map((a) => `${a.title} {${Object.entries(a.facts).map(([k, v]) => `${k} ${v}`).join(', ')}}`).join(' / ')}`);
     watch.close(); fs.rmSync(dataDir, { recursive: true, force: true });
   }
   console.log(`\n${records.length}건 중 ${records.length - wrong}건이 기대한 판단과 같음 · ${live ? `실제 호출 비용 약 $${records.reduce((s, r) => s + r.run.usage.cost, 0).toFixed(2)}` : '기록된 모델 응답으로 재현'}`);

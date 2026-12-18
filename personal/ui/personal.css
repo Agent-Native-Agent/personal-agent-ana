@@ -490,3 +490,5 @@ a.pa-btn { text-decoration: none; color: inherit; display: inline-flex; align-it
 
 .pw-mail input[data-subject] { width: 100%; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card, transparent); color: inherit; font: inherit; box-sizing: border-box; }
 .pw-trace li small { display: block; opacity: .75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pw-kind { font-style: normal; font-weight: 500; font-size: 12px; color: var(--text-weak); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
+.pw-ex { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }

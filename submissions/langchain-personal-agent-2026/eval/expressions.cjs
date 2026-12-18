@@ -3,7 +3,7 @@
 const path = require('node:path'), F = require(path.join(__dirname, '../../../personal/watch-facts.js')), OURS = require('./expressions.json'), ROUNDS = require('./expressions-review.json').rounds;
 const relation = (text, to) => { const r = F.lacking('기존', to, text); return r.denied.length ? 'denied' : r.joined ? 'joined' : r.absent.length ? 'absent' : r.apart ? 'apart' : 'ok'; };
 const money = (text) => [...new Set(F.amountsIn(text).filter((a) => a.marked).map((a) => `${a.cur ? `${a.cur} ` : ''}${a.value}`))];
-const ASKED = [3300000], NAMES = ['Carol', 'Alice', '워크숍', '대관', '금액'];   // 앱처럼 결재를 요청한 금액과 등록된 이름(결재자 · 사용자 · 합의)을 알고 읽는다
+const ASKED = [3300000], NAMES = ['Carol', 'Alice', '워크숍', '대관', '금액'];   // 앱처럼 승인를 요청한 금액과 등록된 이름(승인자 · 사용자 · 감시 대상)을 알고 읽는다
 const bare = (text) => F.unknownValues(text, ['800000원'], true).some((x) => /[\d,]{5,}/.test(x) && !/[:-]/.test(x));   // 쉼표도 "원"도 없는 금액을 처음 보는 값으로 알아차리는가
 function check(T = OURS) {
   const rows = [...T.money.map((x) => ['money', x, money(x.text)]), ...T.value.map((x) => ['value', x, relation(x.text, x.to)]), ...T.approval.map((x) => ['approval', x, F.approves(x.text, ASKED, NAMES) && !F.declines(x.text)]), ...(T.bare || []).map((x) => ['bare', x, bare(x.text)])];
