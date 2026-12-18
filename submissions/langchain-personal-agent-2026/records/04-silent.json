@@ -17,15 +17,19 @@
   "run": {
     "id": "run_04",
     "event": "ev_04",
-    "at": "2026-12-16T11:56:25.379Z",
+    "at": "2026-12-18T11:50:23.151Z",
     "status": "done",
     "verdict": "silent",
-    "headline": "교재 시안 진행 안내, 변경 없음",
-    "reason": "인쇄소가 표지 시안 작업이 일정대로 진행 중이라고 알려온 진행 안내일 뿐, 금액·납품일·장소 등 합의된 값은 바뀌지 않았습니다.",
+    "headline": "교재 인쇄 일정대로 진행 중",
+    "reason": "시안 작업 진행 상황만 알린 메일이며, 현재 합의된 금액·납품일·납품 장소에는 변경이 없습니다.",
     "evidence": [
       {
         "source": "ev_04",
         "quote": "교재 60부 건은 표지 시안 작업 중이며 일정에 맞춰 진행되고 있습니다."
+      },
+      {
+        "source": "ag_print",
+        "quote": "2027-01-12"
       }
     ],
     "changes": [],
@@ -33,7 +37,7 @@
     "result": "",
     "steps": [
       {
-        "id": "toolu_01GTemDEZUYg5k6cbgbWBhrG",
+        "id": "call_n40o9LSQ95UH2bwTG7C19x2S",
         "tool": "events__read",
         "input": {
           "id": "ev_04"
@@ -42,23 +46,45 @@
         "output": "{\"id\":\"ev_04\",\"source\":\"mail\",\"at\":\"2026-12-14T05:30:00.000Z\",\"from\":\"Paper & Co <print@example.com>\",\"subject\":\"교재 시안 작업 중입니다\",\"body\":\"안녕하세요, Paper & Co 입니다.\\n교재 60부 건은 표지 시안 작업 중이며 일정에 맞춰 진행되고 있습니다. 시안이 나오면 다시 연락드리겠습니다. 좋은 하루 보내세요.\"}"
       },
       {
-        "id": "toolu_01TVVRaYVcfqBZm4ekqThzeZ",
+        "id": "call_GaKHpbwg9E7978yKH5pibbVl",
         "tool": "agreements__list",
         "input": {},
         "ok": true,
         "output": "{\"agreements\":[{\"id\":\"ag_hall\",\"title\":\"워크숍 대관\",\"partner\":\"Riverside Hall\",\"contact\":\"hall@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"2400000\",\"시작\":\"2027-01-15 13:00\",\"종료\":\"2027-01-15 18:00\",\"장소\":\"3층 세미나홀\"}},{\"id\":\"ag_print\",\"title\":\"교재 인쇄 60부\",\"partner\":\"Paper & Co\",\"contact\":\"print@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"800000\",\"납품일\":\"2027-01-12\",\"납품 장소\":\"Riverside Hall 안내데스크\"}},{\"id\":\"ag_talk\",\"title\":\"기조 강연\",\"partner\":\"Bob\",\"contact\":\"bob@example.com\",\"status\":\"active\",\"values\":{\"강연료\":\"500000\",\"강연 시작\":\"2027-01-15 14:00\",\"강연 시간\":\"50분\"}}]}"
       },
       {
-        "id": "toolu_01EjuHCMmvr1gKYvriyDjRcw",
+        "id": "call_nXJOVg9Tfzw9kzHD11pWbEdu",
+        "tool": "agreements__get",
+        "input": {
+          "id": "ag_print"
+        },
+        "ok": true,
+        "output": "{\"id\":\"ag_print\",\"title\":\"교재 인쇄 60부\",\"partner\":\"Paper & Co\",\"contact\":\"print@example.com\",\"status\":\"active\",\"values\":{\"금액\":\"800000\",\"납품일\":\"2027-01-12\",\"납품 장소\":\"Riverside Hall 안내데스크\"},\"history\":[]}"
+      },
+      {
+        "id": "call_Y5moTspao4GCG5v3ORka5kUF",
+        "tool": "decisions__list",
+        "input": {
+          "agreement": "ag_print"
+        },
+        "ok": true,
+        "output": "{\"reports\":[]}"
+      },
+      {
+        "id": "call_l0pva1SXRuRxJy8XZ3TtKqvV",
         "tool": "report__submit",
         "input": {
           "verdict": "silent",
-          "headline": "교재 시안 진행 안내, 변경 없음",
-          "reason": "인쇄소가 표지 시안 작업이 일정대로 진행 중이라고 알려온 진행 안내일 뿐, 금액·납품일·장소 등 합의된 값은 바뀌지 않았습니다.",
+          "headline": "교재 인쇄 일정대로 진행 중",
+          "reason": "시안 작업 진행 상황만 알린 메일이며, 현재 합의된 금액·납품일·납품 장소에는 변경이 없습니다.",
           "evidence": [
             {
               "source": "ev_04",
               "quote": "교재 60부 건은 표지 시안 작업 중이며 일정에 맞춰 진행되고 있습니다."
+            },
+            {
+              "source": "ag_print",
+              "quote": "2027-01-12"
             }
           ]
         },
@@ -74,18 +100,29 @@
       {
         "check": "근거 인용",
         "ok": true,
-        "detail": "1건 원문 일치"
+        "detail": "2건 원문 일치"
+      },
+      {
+        "check": "침묵 재확인",
+        "ok": true
       }
     ],
-    "calls": 2,
+    "calls": 3,
     "usage": {
-      "in": 16918,
-      "out": 343,
-      "cached": 16169,
-      "cost": 0.01383
+      "in": 13514,
+      "out": 216,
+      "cached": 12032,
+      "cost": 0
     },
-    "model": "claude-opus-5-5",
-    "ms": 4484,
-    "finishedAt": "2026-12-16T11:56:29.863Z"
+    "basis": {
+      "goal": "1월 15일 워크숍을 예산 안에서 예정대로 여는 것",
+      "approvalLimit": 3000000,
+      "approver": "Carol (carol@example.com)",
+      "tone": "짧고 정중한 존댓말, 이모지 없이",
+      "criteria": []
+    },
+    "model": "gpt-chat-latest",
+    "ms": 4733,
+    "finishedAt": "2026-12-18T11:50:27.885Z"
   }
 }

@@ -203,4 +203,12 @@ function mockProvider({ script } = {}) {
   };
 }
 
-module.exports = { foundryProvider, azureOpenAIProvider, azureCheck, toOpenAI, PROVIDERS, anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, PRICES, MODELS, EFFORTS };
+// 명령줄 도구(예제 재생 · 검증 세트)가 쓸 모델 커넥터를 환경 변수로 고른다.
+//   AZURE_RESOURCE · AZURE_API_KEY · AZURE_DEPLOYMENT (+ AZURE_KIND=claude 면 Foundry 의 Claude)  → Azure
+//   그 밖에는 ANTHROPIC_API_KEY (+ ANTHROPIC_WORKSPACE_ID)                                        → Claude API
+function providerFromEnv(env = process.env) {
+  if (env.AZURE_RESOURCE && env.AZURE_API_KEY && env.AZURE_DEPLOYMENT) return (env.AZURE_KIND === 'claude' ? foundryProvider : azureOpenAIProvider)({ resource: env.AZURE_RESOURCE, apiKey: env.AZURE_API_KEY, deployment: env.AZURE_DEPLOYMENT });
+  return anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, workspaceId: env.ANTHROPIC_WORKSPACE_ID || '' });
+}
+
+module.exports = { providerFromEnv, foundryProvider, azureOpenAIProvider, azureCheck, toOpenAI, PROVIDERS, anthropicProvider, mockProvider, explain, needsWorkspace, costUsd, PRICES, MODELS, EFFORTS };

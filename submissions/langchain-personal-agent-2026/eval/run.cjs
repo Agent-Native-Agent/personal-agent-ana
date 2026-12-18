@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 // 검증 세트 실행: cases.json 의 각 건을 새 상태에서 한 번씩 판단하고 기대 판단과 비교한다.
-//   ANTHROPIC_API_KEY=… node submissions/langchain-personal-agent-2026/eval/run.cjs [--save 이름]     실제 Claude API(과금)
+//   ANTHROPIC_API_KEY=… node submissions/langchain-personal-agent-2026/eval/run.cjs [--save 이름]     실제 모델(과금). Azure 는 AZURE_RESOURCE · AZURE_API_KEY · AZURE_DEPLOYMENT
 // 어긋난 건도 그대로 results-<이름>.json 에 남긴다.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { createStore } = require('../../../personal/store');
-const { anthropicProvider } = require('../../../personal/provider');
+const { providerFromEnv } = require('../../../personal/provider');
 const { createWatch } = require('../../../personal/watch');
 const { people, cases } = JSON.parse(fs.readFileSync(path.join(__dirname, 'cases.json'), 'utf8'));
 const i = process.argv.indexOf('--save'), name = i > 0 ? process.argv[i + 1] : '';
 
 (async () => {
-  const provider = anthropicProvider({ apiKey: process.env.ANTHROPIC_API_KEY, workspaceId: process.env.ANTHROPIC_WORKSPACE_ID || '' });
+  const provider = providerFromEnv();
   const out = new Array(cases.length); let next = 0;
   async function worker() {
     for (let n = next++; n < cases.length; n = next++) {

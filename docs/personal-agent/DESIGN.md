@@ -22,7 +22,7 @@
 
 - 범례: 남색 = 에이전트 루프 · 흰 상자 = 루프 구성 요소 · 주황 = 사용자 승인 · 파랑 = 시스템 프롬프트 · 모델 어댑터
 - 런타임: **DeepAgents** (`deepagents` 1.17 · LangChain `createAgent` · LangGraph) — 턴마다 `createDeepAgent()` 로 생성, 종료 시 폐기
-- 모델 호출: `ClaudeChatModel` (`personal/deep.js`) — LangChain 채팅 모델 어댑터 → `provider.js` → 설정에서 고른 공급자(Claude API 공식 SDK · Foundry SDK · Azure OpenAI v1)
+- 모델 호출: `ClaudeChatModel` (`personal/deep.js`) — LangChain 채팅 모델 어댑터 → `provider.js` → 설정에서 고른 모델 커넥터(Claude API 공식 SDK · Foundry SDK · Azure OpenAI v1)
   - 메인 에이전트 · 서브에이전트 · 요약 호출 전부 경유
   - 호출 전: 중단 여부 · 월 예산 · 턴당 호출 수(24) 확인
   - 호출 후: 사용량 1행 기록 · 메인 에이전트 글자만 화면 스트리밍
@@ -88,7 +88,19 @@
 | 아침 브리핑 | `claude-haiku-5-5` (고정) | effort `low` · 도구 없음 · 1회 호출 |
 | 테스트 · 연습 모드 | 모의 모델 (`PERSONAL_PROVIDER=mock`) | 외부 전송 없음 |
 
-선택 가능 모델 (단가: USD / 100만 토큰 · `provider.js` 단가표 기준)
+모델 커넥터 (Work 탭 설정에서 선택 · `personal/provider.js`)
+
+| 커넥터 | 연결 방식 | 모델 지정 | 실제 서비스 확인 |
+|---|---|---|---|
+| Claude API | 공식 SDK `@anthropic-ai/sdk` | 아래 모델 목록 | 대화 · 브리핑 · 변경 감시(강화 전 구성) |
+| Azure OpenAI | `https://<리소스>.openai.azure.com/openai/v1/chat/completions` · Claude 형식 ⇄ chat completions 변환 | 배포 이름 | 대화 · 도구 호출 · 변경 감시 예제 11건 · 검증 세트 24건(`gpt-chat-latest`) |
+| Microsoft Foundry 의 Claude | 공식 SDK `@anthropic-ai/foundry-sdk` | 배포 이름 | 미확인(가짜 응답 시험) |
+
+- Azure 커넥터: 호출하는 쪽이 넘긴 모델 이름 대신 설정한 배포 사용(브리핑 포함)
+- Azure OpenAI: effort · 웹 검색 · 문서 첨부 미적용, 비용 미계산(토큰 수만 기록)
+- 명령줄 도구: `providerFromEnv()` — `ANTHROPIC_API_KEY` 또는 `AZURE_RESOURCE` · `AZURE_API_KEY` · `AZURE_DEPLOYMENT`(`AZURE_KIND=claude` 면 Foundry 의 Claude)
+
+Claude API 커넥터의 선택 가능 모델 (단가: USD / 100만 토큰 · `provider.js` 단가표 기준)
 
 | 모델 | 모델 ID | 컨텍스트 | 최대 출력 | 입력 | 출력 | 캐시 읽기 |
 |---|---|---|---|---|---|---|
@@ -354,7 +366,7 @@
 | `personal/index.js` | `/api/personal/*` 경로 · 소유자 확인 · 화면용 변환 · SSE |
 | `personal/engine.js` | DeepAgents 실행 · 도구 등록과 승인 대기 · 모델 통제 · 상태 저장 · 중단 복구 |
 | `personal/deep.js` | 모델 어댑터 `ClaudeChatModel` · LangChain ⇄ Claude API 메시지 변환 |
-| `personal/provider.js` | 모델 공급자 3종(Claude API · Foundry 의 Claude · Azure OpenAI) · Claude 형식 ⇄ chat completions 변환 · 오류 문구 · 단가표 · 테스트용 모의 모델 |
+| `personal/provider.js` | 모델 커넥터 3종(Claude API · Foundry 의 Claude · Azure OpenAI) · Claude 형식 ⇄ chat completions 변환 · 오류 문구 · 단가표 · 테스트용 모의 모델 |
 | `personal/instructions.js` | 시스템 프롬프트 (고정부 + 가변부) |
 | `personal/oauth.js` | Google OAuth 로그인 · 토큰 저장 · 갱신 |
 | `connectors/_google/api.js` | Google API 호출 공통부 |

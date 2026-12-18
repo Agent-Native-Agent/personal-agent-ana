@@ -3,7 +3,7 @@
   "team": "타이리매니저",
   "statement": "본 산출물은 LangChain KR(랭체인코리아)이 주최하고 AIFactory(인공지능팩토리)가 주관하는 “2026 LangChain Personal Agent Hackathon”에 제출하기 위해 작성했습니다.",
   "statementEn": "This work was prepared as a submission to the 2026 LangChain Personal Agent Hackathon, hosted by LangChain KR and organized by AIFactory.",
-  "summary": "계약 · 예약 · 구독 · 마감처럼 지켜볼 금액 · 날짜 · 장소를 감시 대상으로 등록해 두고, 메일 · 일정 · 파일이 도착할 때마다 LangChain Deep Agents 로 대조합니다. 실제로 바뀐 것만 변경표와 보낼 글까지 준비해 알리고, 나머지는 이유만 기록하고 침묵합니다. 대화 · 아침 브리핑 · 세션이 같은 판단 기록을 함께 사용합니다.",
+  "summary": "계약 · 예약 · 구독 · 마감처럼 지켜볼 금액 · 날짜 · 장소를 감시 대상으로 등록해 두고, 메일 · 일정 · 파일이 도착할 때마다 LangChain Deep Agents 로 대조합니다. 실제로 바뀐 것만 변경표와 보낼 글까지 준비해 알리고, 나머지는 이유만 기록하고 침묵합니다. 대화 · 아침 브리핑 · 세션이 같은 판단 기록을 함께 사용하며, 모델은 설정의 모델 커넥터(Claude API · Azure OpenAI · Microsoft Foundry 의 Claude)로 고릅니다.",
   "user": "여러 업체 · 기관과의 약속을 혼자 챙기는 사람",
   "competition": {
     "name": "2026 LangChain Personal Agent Hackathon",
@@ -45,12 +45,16 @@
       "file": "eval/cases.json"
     },
     {
-      "label": "검증 결과 1회차",
+      "label": "검증 결과 · 강화 전 구성 1회차(Claude API)",
       "file": "eval/results-run2.json"
     },
     {
-      "label": "검증 결과 2회차",
+      "label": "검증 결과 · 강화 전 구성 2회차(Claude API)",
       "file": "eval/results-run3.json"
+    },
+    {
+      "label": "검증 결과 · 현재 구성(Azure OpenAI)",
+      "file": "eval/results-run4.json"
     },
     {
       "label": "서버 검증 시험",
@@ -70,7 +74,7 @@
     {
       "name": "3분 이내 영상",
       "done": true,
-      "note": "demo.mp4(한국어 자막) · demo.en.mp4(영어 자막) — 사용자와 문제, 정상 작동, 중복 · 정정 · 거절, 검증 결과. 모델 응답은 기록된 Claude 응답의 재생"
+      "note": "demo.mp4(한국어 자막) · demo.en.mp4(영어 자막) — 사용자와 문제, 정상 작동, 중복 · 정정 · 거절, 검증 결과. 모델 응답은 Azure OpenAI 커넥터로 실행한 기록의 재생"
     },
     {
       "name": "소스 저장소",
@@ -80,7 +84,7 @@
     {
       "name": "실행 기록 5건 이상",
       "done": true,
-      "note": "실제 Claude API 로 실행한 11건 — 행동 5, 침묵 5, 철회 1. 승인 1건과 거절 1건 포함"
+      "note": "현재 구성을 Azure OpenAI 커넥터(gpt-chat-latest)로 실행한 11건 — 행동 5, 침묵 5, 철회 1. 승인 1건과 거절 1건 포함"
     },
     {
       "name": "단계 · 범위 · 한계",
@@ -107,12 +111,12 @@
     {
       "name": "판단 정확성",
       "points": 25,
-      "evidence": "별도 검증 세트 24건을 두 번 실행해 48 / 48 일치(자체 작성 자료, 강화 전 구성). 망가뜨린 제출문 176건은 서버가 124건 차단, 52건 경고 표시"
+      "evidence": "별도 검증 세트 24건: 현재 구성 24 / 24(Azure OpenAI 커넥터, 모든 검사 적용), 강화 전 구성 2회 48 / 48(Claude API 커넥터). 자체 작성 자료. 망가뜨린 제출문 176건은 서버가 124건 차단, 52건 경고 표시"
     },
     {
       "name": "작업 완수",
       "points": 20,
-      "evidence": "Deep Agents 의 메모리 · 스킬 · 서브에이전트 · 권한 · 미들웨어 · 가상 파일로 조회, 충돌 검토, 결과물 작성, 제출까지 수행. 승인자의 승인 뒤 확정 회신까지 이어짐. 키 없이 같은 장면을 재생"
+      "evidence": "Deep Agents 의 메모리 · 스킬 · 서브에이전트 · 권한 · 미들웨어 · 가상 파일로 조회, 충돌 검토, 결과물 작성, 제출까지 수행. 같은 에이전트 코드가 모델 커넥터만 바꿔 두 회사의 모델에서 동작. 승인자의 승인 뒤 확정 회신까지 이어짐. 키 없이 같은 장면을 재생"
     },
     {
       "name": "개인화",
@@ -128,7 +132,8 @@
   "limits": [
     "승인한 글은 메일 앱이나 Gmail 초안에 채워지며, 보내기는 사용자가 직접 누릅니다.",
     "검증 세트 24건과 정답은 개발자가 직접 작성했습니다. 실제 업무 메일에서의 정확도는 측정하지 않았습니다.",
-    "실행 기록과 검증 세트는 강화 전 구성의 결과입니다. 그 뒤 프롬프트 · 도구 · 서버 검증을 바꿨고, 바꾼 구성은 기록 재생과 규칙 시험으로만 확인했습니다. 재생과 저장된 제출문 시험에는 영향 검토의 순서 · 보고 검사를 적용하지 않고, 검토 단계를 채운 시험으로 따로 확인합니다. 기록 c1 은 스킬 · 서브에이전트 적용 전 구성입니다.",
+    "실행 기록 11건과 검증 세트 run4 는 현재 구성을 Azure OpenAI 커넥터(gpt-chat-latest)로 한 번씩 실행한 결과입니다. Claude API 커넥터(run1 ~ run3)는 강화 전 구성이라 모델 간 비교가 아닙니다.",
+    "Microsoft Foundry 의 Claude 커넥터는 가짜 응답 시험만 거쳤습니다. Azure OpenAI 커넥터는 생각의 깊이 · 웹 검색 · 문서 첨부를 쓰지 않고 비용을 계산하지 않습니다.",
     "승인자의 답이 승인인지 서버가 판정하지 않습니다. 승인자의 문장을 카드에 보여 주고 사용자가 확인합니다.",
     "메일 도메인 인증(SPF · DKIM)은 확인하지 않습니다. 보낸 사람 칸에 주소가 둘 이상이면 보류합니다(캘린더 알림은 경고).",
     "감시 대상은 화면에 입력하거나, 확정 메일을 붙여 넣어 등록합니다. 입력 칸 채우기는 “항목: 값”으로 적힌 줄만 옮기며, 계약서에서 자동으로 뽑지 않습니다.",
@@ -140,10 +145,11 @@
   "limitsEn": [
     "Approved messages go to the mail app or a Gmail draft. The user presses send.",
     "We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.",
-    "Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the order and report rules of the impact check; those are tested separately. Record c1 predates skills and the sub-agent.",
+    "The 11 run records and run4 are one run each of the current setup through the Azure OpenAI connector (gpt-chat-latest). The Claude API runs (run1 to run3) used the earlier setup: not a model comparison.",
+    "The Claude in Microsoft Foundry connector has only been tested with stubbed responses. The Azure OpenAI connector has no effort setting, web search or document attachment, and calculates no cost.",
     "The server does not decide whether the approver said yes. The user confirms it from the sentence on the card.",
     "Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).",
-    "Agreements are entered on screen or by pasting a confirmation mail. The form takes only lines written as \"item: value\". Nothing is extracted from contracts.",
+    "Watched items are entered on screen or by pasting a confirmation mail. The form takes only lines written as \"item: value\". Nothing is extracted from contracts.",
     "When a worded item such as a place changes without a word like \"change\" (\"this time we meet in the annex\"), the server may not question a silent verdict.",
     "Only whole amounts in Korean won are compared. Reading the original relies on wording rules and can fail on new sentences. Only wording it recognizes as unclear is questioned or shown on the card.",
     "The Gmail check and draft have been tested only with a fake connector. System notices were checked only as far as the command running on macOS, not on Linux."

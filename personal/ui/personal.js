@@ -498,7 +498,7 @@
     open(`<h3>설정</h3>
       ${field('에이전트 이름', 'agentName', s.agentName)}
       ${field('나에 대해 (에이전트가 참고합니다)', 'about', s.about, 3)}
-      <label class="pa-field"><span>모델 공급자</span><select name="provider">${(state.providers || []).map((x) => `<option value="${x.id}"${x.id === (s.provider || 'anthropic') ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+      <label class="pa-field"><span>모델 커넥터</span><select name="provider">${(state.providers || []).map((x) => `<option value="${x.id}"${x.id === (s.provider || 'anthropic') ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
       <label class="pa-field" data-for="azure"><span>Azure 배포 이름 <em>(Foundry 포털의 배포 보기에 나오는 이름)</em></span><input name="azureModel" autocomplete="off" spellcheck="false" placeholder="예: claude-opus-5-5 또는 gpt 배포 이름" value="${esc(s.azureModel || '')}"><small class="pa-sub">${m.azure ? `리소스 ${esc(m.azure.resource)} · 키 ${esc(m.azure.hint)}` : 'Azure 리소스와 키는 System › Settings 에서 먼저 등록'}</small></label>
       <label class="pa-field" data-for="anthropic"><span>모델</span><select name="model">${state.models.map((x) => `<option value="${x.id}"${x.id === s.model ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}${known ? '' : `<option selected>${esc(s.model)}</option>`}</select></label>
       <label class="pa-field" data-for="effort"><span>생각의 깊이 <em>(Claude 에만 적용)</em></span><select name="effort">${state.efforts.map((x) => `<option${x === s.effort ? ' selected' : ''}>${x}</option>`).join('')}</select></label>

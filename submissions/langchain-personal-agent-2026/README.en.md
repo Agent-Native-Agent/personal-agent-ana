@@ -19,8 +19,8 @@ Team **타이리매니저** (Tyri Manager)
 | Our answer | Compare each incoming event with the watch list, notice only changed values, prepare a change table and a message, then wait for approval |
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay recorded Claude responses; screens, checks and approvals run live, except the order and report rules of the impact check
-- Eleven run records: [records/](records) (in Korean)
+- Video (captions): [English](demo.en.mp4) · [한국어](demo.mp4). Model answers replay a run recorded through the Azure OpenAI connector; screens, checks and approvals run live
+- Eleven run records: [records/](records) (in Korean): current setup, Azure OpenAI connector (`gpt-chat-latest`)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
 - Code: [personal/watch.js](../../personal/watch.js) · skills [personal/skills/](../../personal/skills) · UI [personal/ui/watch.js](../../personal/ui/watch.js) · tests [personal/personal.test.cjs](../../personal/personal.test.cjs)
@@ -29,7 +29,7 @@ Team **타이리매니저** (Tyri Manager)
 
 | Kind | Watched items, for example | Checked by |
 |---|---|---|
-| Contract | Venue, printed handouts, keynote talk | 11 recorded runs of the example |
+| Contract | Venue, printed handouts, keynote talk | 11 recorded runs of the example (Azure OpenAI) |
 | Work, daily life, study | Translation deadline, moving cost, thesis defence date | Evaluation set of 24 cases, three real model runs |
 | Booking, subscription, deadline | Flight departure, monthly fee, assignment deadline | Server-check tests (no recorded model run) |
 
@@ -37,6 +37,22 @@ Team **타이리매니저** (Tyri Manager)
 - The amount limit and the approver are optional. Left empty, the limit check is skipped
 - Items can be registered from the chat ("keep an eye on this booking"); they are saved after the approval card
 - The main screen is a general chat: sessions, connectors (Gmail, Calendar, web), skills and file work. The change watch is the part that notices things by itself
+- The model is not fixed either: it is swapped through a model connector in settings
+
+## Model connectors
+
+Agent, tools and server checks stay the same; only the model is swapped in settings. Deep Agents uses a single LangChain chat-model adapter, and the adapter calls the chosen connector.
+
+| Connector | How it connects | Verified with |
+|---|---|---|
+| Claude API | Official SDK. Effort, web search, prompt caching and refusal fallback apply | Evaluation set three times (run1 to run3, earlier setup), chat and brief captures |
+| Azure OpenAI | Chat completions of a Microsoft Foundry resource. Messages and tool calls are converted both ways | `gpt-chat-latest`: 11 run records, evaluation set 24 / 24 (run4, current setup), chat with tool calls |
+| Claude in Microsoft Foundry | Official Foundry SDK | Stubbed responses only. Not yet run against a real deployment |
+
+- Register: key and resource in System › Settings (only the last four characters are shown)
+- Choose: connector and deployment name in the Work tab settings
+- Command-line tools: `ANTHROPIC_API_KEY`, or `AZURE_RESOURCE`, `AZURE_API_KEY` and `AZURE_DEPLOYMENT` (add `AZURE_KIND=claude` for Claude in Foundry)
+- Code: [personal/provider.js](../../personal/provider.js) · [personal/deep.js](../../personal/deep.js)
 
 ## The service
 
@@ -84,8 +100,7 @@ git clone https://github.com/Agent-Native-Agent/personal-agent-ana
 cd personal-agent-ana
 npm ci
 
-# No key needed. Only the model responses are recorded; tools, checks and approval run for real
-# The records come from the earlier setup, so the order check → rule → submit is not enforced (shown as "적용 안 함", not applied)
+# No key needed. Only the model responses are recorded; tools, checks and approval run for real (including the order check → rule → submit)
 node submissions/langchain-personal-agent-2026/replay.cjs
 
 # Reading amounts, values and approvals in the original: 101 regression sentences of ours and five tables by a review agent (first run: 40 of 132, 93 of 134, 73 of 106, 79 of 108, 84 of 108; non-approvals read as approval in the first run: 4 of 30 in the fourth, 1 of 30 in the fifth; after the fixes 73 are still read differently and are listed)
@@ -93,17 +108,17 @@ node submissions/langchain-personal-agent-2026/eval/expressions.cjs
 # Server checks only: 48 stored submissions and 176 deliberately broken ones
 node submissions/langchain-personal-agent-2026/eval/recheck.cjs
 
-# With the real Claude API (about $0.65 for eleven events)
+# With a real model: eleven example events. Claude API connector (about $0.65 in the earlier setup)
 ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/replay.cjs --live
 
-# Separate evaluation set, 24 cases (about $1.4)
-ANTHROPIC_API_KEY=... node submissions/langchain-personal-agent-2026/eval/run.cjs --save mine
+# Separate evaluation set, 24 cases. Azure OpenAI connector (about 600k input and 13k output tokens)
+AZURE_RESOURCE=... AZURE_API_KEY=... AZURE_DEPLOYMENT=... node submissions/langchain-personal-agent-2026/eval/run.cjs --save mine
 
 # In the app: http://127.0.0.1:8809 → Submissions → 예제 재생 (replay the example)
 PERSONAL_PROVIDER=mock npm start
 ```
 
-For your own work: `npm start`, register a model key, then open Work › 변경 감시 (change watch) › 내 데이터 (my data). Fill in 내 기준 (my criteria) and 대상 추가 (add item), then use 이벤트 넣기 (add event) or save a file in the inbox folder shown on the page.
+For your own work: `npm start`, register a model connector (System › Settings), then open Work › 변경 감시 (change watch) › 내 데이터 (my data). Fill in 내 기준 (my criteria) and 대상 추가 (add item), then use 이벤트 넣기 (add event) or save a file in the inbox folder shown on the page.
 
 ## Run records
 
@@ -121,21 +136,24 @@ For your own work: `npm start`, register a model key, then open Work › 변경 
 | b1-act | Same mail as 01, limit KRW 5,000,000 | Acceptance prepared |
 | c1-act | Same change as 05, criterion “The talk must end before 15:00. The time after that is for client meetings.” added | Asks for another time |
 
-Each file holds the original input, tool calls and responses, quoted evidence, server checks, final action, user decision, token counts and cost.
+One run of the current setup through the Azure OpenAI connector (`gpt-chat-latest`): 65 model calls, 280,047 input and 6,400 output tokens. Each file holds the original input, tool calls and responses, quoted evidence, server checks, final action, user decision and token counts. This connector does not calculate cost, so it is recorded as 0.
 
 ## Evaluation set
 
 Three people (work, daily life, study), 24 cases. The expected verdicts were committed before the first run.
 
-| Setup | Match | Cost |
-|---|---|---|
-| [run1](eval/results-run1.json), before memory, skills and sub-agent | 24 / 24 | $1.02 |
-| [run2](eval/results-run2.json), with them, before tightening | 24 / 24 | $1.37 |
-| [run3](eval/results-run3.json), with them, before tightening | 24 / 24 | $1.39 |
+| Setup | Model connector | Match | Cost |
+|---|---|---|---|
+| [run1](eval/results-run1.json), before memory, skills and sub-agent | Claude API, claude-opus-5-5 | 24 / 24 | $1.02 |
+| [run2](eval/results-run2.json), with them, before tightening | Claude API, claude-opus-5-5 | 24 / 24 | $1.37 |
+| [run3](eval/results-run3.json), with them, before tightening | Claude API, claude-opus-5-5 | 24 / 24 | $1.39 |
+| [run4](eval/results-run4.json), current setup, every check on | Azure OpenAI, gpt-chat-latest | 24 / 24 | not calculated (149 model calls) |
 
-We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct.
+We wrote both the cases and the answers, so this does not measure accuracy on real work mail. In four cases more than one verdict is acceptable, and either of two counts as correct. Setup and model changed together, so this is not a model comparison.
 
-After these three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code). It has not been run with the real model. Instead, the stored submissions were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the order and report rules of the impact check** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read watched items, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model. The check result is fixed too (no collision for acceptances, a collision for the rest), so this test only shows that correct proposals are not blocked.
+run4 is a real run of the current setup. All 12 "act" cases went through the impact checker and passed the order check → rule → submit. In 3 cases the server returned or questioned the first submission and the agent submitted again.
+
+The tests below predate run4. After the first three runs the system prompt, tool set, skills and server checks were changed (the tightened setup is the current code), and the stored submissions of run2 and run3 were passed through the current checks ([recheck](eval/recheck.json), no model calls). They contain no impact-check step, so **for the 24 "act" submissions this result leaves out the order and report rules of the impact check** (that a check was made, that the checked value is the submitted one, and the order). With them on as is, all 24 would be refused for lacking a check. A separate test therefore fills in the steps (delegate, read watched items, read the rule) and turns every check on. The filled-in steps come from the test tool, not from the model. The check result is fixed too (no collision for acceptances, a collision for the rest), so this test only shows that correct proposals are not blocked.
 
 | Test | Cases | Result |
 |---|---|---|
@@ -163,8 +181,9 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 
 - Approved messages go to the mail app or a Gmail draft. The user presses send.
 - We wrote the 24 evaluation cases and their answers. Accuracy on real work mail has not been measured.
-- Run records and evaluation runs come from the earlier setup. The current setup was verified only by replay and rule tests. Replay and the recheck of stored submissions leave out the order and report rules of the impact check; those are tested separately. Record c1 predates skills and the sub-agent.
-- Bookings, subscriptions and deadlines went through server-check tests only; there is no recorded model run for them. The recorded runs were made before the terms were renamed, so the model's Korean text in them still says 합의 (agreement) and 결재 (sign-off).
+- The 11 run records and evaluation run4 are one run each of the current setup through the Azure OpenAI connector (gpt-chat-latest). The runs through the Claude API connector (run1 to run3) used the earlier setup; the current setup has not been rerun with Claude. Setup and model changed together, so this is not a model comparison.
+- Of the model connectors, Claude in Microsoft Foundry has only been tested with stubbed responses. The Azure OpenAI connector has no effort setting, web search or document attachment, and no cost is calculated (token counts only).
+- Bookings, subscriptions and deadlines went through server-check tests only; there is no recorded model run for them.
 - The server does not decide whether the approver said yes. The user confirms it from the sentence on the card.
 - Mail domain authentication (SPF, DKIM) is not checked. A sender line with more than one address is put on hold (calendar notices get a warning).
 - Watched items are entered on screen or by pasting a confirmation mail. The form takes only lines written as "item: value". Nothing is extracted from contracts.
@@ -176,6 +195,6 @@ Sequences of events (confirming after approval, correcting a sent request, a str
 ## Rebuild
 
 - Team name: edit `team` in `submission.json`, then `node build/description.cjs` regenerates the PDFs (needs Chrome)
-- Run records: `replay.cjs --live --save`
+- Run records: `replay.cjs --live --save` (the connector is chosen by environment variables)
 
 License: code AGPL-3.0. The Tyri character has a [separate license](../../personal/tyri/ATTRIBUTION.md).

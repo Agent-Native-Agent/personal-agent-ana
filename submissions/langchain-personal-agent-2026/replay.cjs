@@ -2,12 +2,12 @@
 'use strict';
 // 예제 시나리오 실행.
 //   node submissions/langchain-personal-agent-2026/replay.cjs           기록된 모델 응답으로 재현(키 불필요, 바깥으로 아무것도 보내지 않음)
-//   ANTHROPIC_API_KEY=… node …/replay.cjs --live                        실제 Claude API 로 실행(과금)
+//   ANTHROPIC_API_KEY=… node …/replay.cjs --live                        실제 모델로 실행(과금). Azure 는 AZURE_RESOURCE · AZURE_API_KEY · AZURE_DEPLOYMENT
 //   … --live --save --only c                                            변형 하나만 다시 실행하고 나머지 기록은 그대로 둠
 //   … --live --save                                                     실행 기록(records/)과 모델 응답(example/recordings.json)을 새로 저장
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { createStore } = require('../../personal/store');
-const { anthropicProvider } = require('../../personal/provider');
+const { providerFromEnv } = require('../../personal/provider');
 const { createWatch, createScenario, recordedProvider, recordingProvider } = require('../../personal/watch');
 
 const here = __dirname, live = process.argv.includes('--live'), save = process.argv.includes('--save');
@@ -24,7 +24,7 @@ const VERDICT = { act: '행동', silent: '침묵', hold: '보류', withdraw: '�
     if (only && variant !== only) continue;
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-replay-'));
     const store = createStore({ dataDir });
-    const provider = live ? recordingProvider(anthropicProvider({ apiKey: process.env.ANTHROPIC_API_KEY, workspaceId: process.env.ANTHROPIC_WORKSPACE_ID || '' }), tapes) : recordedProvider(JSON.parse(fs.readFileSync(tapeFile, 'utf8')));
+    const provider = live ? recordingProvider(providerFromEnv(), tapes) : recordedProvider(JSON.parse(fs.readFileSync(tapeFile, 'utf8')));
     const watch = createWatch({ dir: path.join(dataDir, 'watch'), store, getProvider: () => provider });
     const play = createScenario({ watch, scenario, variant });
     console.log(`\n■ ${variant === 'a' ? scenario.title : scenario.variants[variant].title}`);
