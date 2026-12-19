@@ -250,5 +250,7 @@ What could not be verified, and what was left out on purpose, is listed as it is
 
 - Team name: edit `team` in `submission.json`, then `node build/description.cjs` regenerates the PDFs (needs Chrome)
 - Run records: `replay.cjs --live --save` (the connector is chosen by environment variables)
+- Demo videos: `build/video/make.sh` (script in `build/video/narration.json`, scenes in `build/video/scene.cjs`). Needs an Azure Speech key, Chrome and ffmpeg
+- The procedure and tools for the video and the document are packaged as the [submission-kit skill](../../skills/submission-kit/SKILL.md).
 
 License: code AGPL-3.0. The Tyri character has a [separate license](../../personal/tyri/ATTRIBUTION.md).

@@ -82,6 +82,7 @@ A button at the bottom right opens a chat with a coding agent. If the personal a
 | `personal/` | The personal agent: chat engine, Deep Agents setup, change watch, brief, screens |
 | `connectors/` | Connectors |
 | `submissions/` | Hackathon submission |
+| `skills/submission-kit/` | Skill that builds a submission's demo video and description document |
 | `docs/personal-agent/` | [PRD](docs/personal-agent/PRD.md), [design](docs/personal-agent/DESIGN.md), [Google setup](docs/personal-agent/google-setup.md) (Korean) |
 | Everything else | The underlying runtime (dashboard, server, coding-agent chat) |
 

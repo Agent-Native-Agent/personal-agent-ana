@@ -80,6 +80,7 @@ npm start        # http://127.0.0.1:8809 의 Work 탭
 | `personal/` | 개인 에이전트: 대화 엔진, Deep Agents 구성, 변경 감시, 브리핑, 화면 |
 | `connectors/` | 커넥터 |
 | `submissions/` | 대회 출품 자료 |
+| `skills/submission-kit/` | 출품용 시연 영상과 설명서를 만드는 스킬 |
 | `docs/personal-agent/` | [PRD](docs/personal-agent/PRD.md), [설계](docs/personal-agent/DESIGN.md), [Google 설정](docs/personal-agent/google-setup.md) |
 | 그 밖의 파일 | 기반 런타임(대시보드, 서버, 코딩 에이전트 채팅) |
 

@@ -1,0 +1,130 @@
+{
+ "ko": {
+  "voice": "ko-KR-SunHi:DragonHDLatestNeural",
+  "lang": "ko-KR",
+  "n1": [
+   "타이리 퍼스널 에이전트를 소개합니다.",
+   "평소에는 대화로 일을 맡기고, 확정해 둔 조건이 바뀌면 먼저 알려 주는 개인 비서입니다."
+  ],
+  "n2": [
+   "타이리는 내 컴퓨터에서 실행되고, 대화 에이전트와 변경 감시 에이전트는 둘 다 랭체인 딥 에이전트로 만들었습니다.",
+   "메일과 캘린더, 웹 검색은 커넥터로 연결하고, 모델도 Claude와 Azure OpenAI 중에서 골라 씁니다."
+  ],
+  "n3": [
+   "기본 화면은 대화창입니다.",
+   "아침에 열면 오늘 확인할 일이 카드로 올라오고, 왼쪽 세션 목록에서 업무마다 대화를 따로 이어 갑니다."
+  ],
+  "n4": [
+   "예를 들어 1월 고객 워크숍을 혼자 준비한다고 하겠습니다.",
+   "세션을 열면 타이리가 세운 열두 단계 계획과 작업 파일이 그대로 남아 있습니다."
+  ],
+  "n5": [
+   "Bob에게 강연 자료를 요청하기로 했다면, 대화창에 그대로 적고 메모해 달라고 하면 됩니다.",
+   "타이리가 내일 할 일로 저장하고, 결과를 알려 줍니다."
+  ],
+  "n6": [
+   "쓸 수 있는 도구는 연결 화면에서 정합니다.",
+   "메일 발송이나 일정 변경처럼 되돌리기 어려운 일은 승인을 받은 뒤에만 실행합니다.",
+   "모델도 설정에서 바로 바꿉니다."
+  ],
+  "n7": [
+   "이 범용 에이전트에 더한 것이 변경 감시 기능입니다.",
+   "대관료, 납품일, 강연 시각처럼 확정한 값을 등록해 두면, 새로 온 메일과 메시지를 그 값과 비교합니다."
+  ],
+  "n8": [
+   "대관 업체에서 수정 견적이 왔습니다.",
+   "240만 원이 330만 원으로 올라 승인 한도 300만 원을 넘었습니다.",
+   "그래서 타이리는 바로 수락하지 않고, 결재권자 Carol 님에게 보낼 승인 요청문을 준비했습니다.",
+   "근거가 된 원문 문장이 함께 표시되고, 문구는 보내기 전에 직접 고칠 수 있습니다."
+  ],
+  "n10": [
+   "모든 메일을 알리지는 않습니다.",
+   "같은 견적이 메신저로 다시 오거나 진행 상황만 전하는 메일이 오면, 알리지 않고 사유만 기록합니다."
+  ],
+  "n11": [
+   "강연 시작을 한 시간 늦춘다는 메일은 다른 일정과 겹치지 않아, 수락 회신을 준비했습니다.",
+   "승인을 누르면 등록해 둔 강연 시각도 함께 바뀝니다."
+  ],
+  "n12": [
+   "어떤 자료를 읽고 어떤 순서로 판단했는지는 모두 기록에 남습니다."
+  ],
+  "n13": [
+   "판단 기준은 사람마다 다릅니다.",
+   "문체나 판단 기준도 같은 화면에서 정합니다.",
+   "승인 한도를 500만 원으로 올리면, 같은 견적에 이번에는 수락 회신을 준비합니다."
+  ],
+  "n14": [
+   "타이리는 대화로 일을 맡기는 범용 개인 에이전트이고, 변경 감시는 그 위에 올린 기능입니다.",
+   "메일을 읽는 에이전트는 결과 파일 하나에만 기록할 수 있고, 메일 발송과 값 변경은 승인해야 실행됩니다.",
+   "모델도 Claude와 Azure OpenAI 중에 골라 쓸 수 있습니다."
+  ],
+  "n15": [
+   "감사합니다."
+  ],
+  "rate": "+6%"
+ },
+ "en": {
+  "voice": "en-US-Ava:DragonHDLatestNeural",
+  "lang": "en-US",
+  "n1": [
+   "This is Tyri Personal Agent.",
+   "Day to day you hand it work by talking, and when something you've agreed on changes, it tells you first."
+  ],
+  "n2": [
+   "Tyri runs on your own computer, and its chat agent and change-watch agent are both built on LangChain Deep Agents.",
+   "Mail, calendar and web search plug in as connectors, and for the model you choose Claude or Azure OpenAI."
+  ],
+  "n3": [
+   "The main screen is a chat window.",
+   "In the morning, cards show what needs your attention today, and the session list on the left keeps a separate conversation for each piece of work."
+  ],
+  "n4": [
+   "Say you're preparing a client workshop in January on your own.",
+   "Open the session, and the twelve-step plan Tyri made and its working files are still there."
+  ],
+  "n5": [
+   "If you've agreed to ask Bob for his talk slides, type just that and ask for a note.",
+   "Tyri saves it as a to-do for tomorrow and tells you what it did."
+  ],
+  "n6": [
+   "You decide which tools it may use on the connections screen.",
+   "Anything hard to undo, like sending mail or changing a calendar event, runs only after you approve.",
+   "The model is changed in settings, too."
+  ],
+  "n7": [
+   "Change watch is a feature built on top of this general agent.",
+   "Register settled values like the venue fee, delivery date and keynote time, and each new mail or message is checked against them."
+  ],
+  "n8": [
+   "A revised quote arrives from the venue.",
+   "The price went from 2.4 million won to 3.3 million, over the 3 million approval limit.",
+   "So instead of accepting, Tyri prepared an approval request for Carol, the approver.",
+   "It shows the sentences it relied on, and you can edit the message before it is sent."
+  ],
+  "n10": [
+   "Not every mail leads to an alert.",
+   "When the same quote comes again by messenger, or a mail only reports progress, Tyri logs the reason and stays quiet."
+  ],
+  "n11": [
+   "The keynote moving an hour later collides with nothing else, so Tyri prepared a reply accepting it.",
+   "Approve it, and the registered keynote time is updated as well."
+  ],
+  "n12": [
+   "What it read, and in what order it decided, is all kept on record."
+  ],
+  "n13": [
+   "Everyone has different rules.",
+   "Tone and other criteria are set on the same screen.",
+   "Raise the approval limit to 5 million won, and the same quote now gets an acceptance."
+  ],
+  "n14": [
+   "Tyri is a general personal agent you hand work to by talking, and change watch is a feature built on top of it.",
+   "The agent that reads mail can write only one result file, and sending mail or changing a value needs your approval.",
+   "And you can choose the model, Claude or Azure OpenAI."
+  ],
+  "n15": [
+   "Thank you."
+  ],
+  "rate": "+4%"
+ }
+}

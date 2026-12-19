@@ -252,5 +252,7 @@ run4 는 현재 구성의 실제 실행 결과입니다. 조치 12건 모두 영
 
 - 팀명: `submission.json` 의 `team` 을 수정한 후 `node build/description.cjs` 로 PDF 재생성(Chrome 필요)
 - 실행 기록: `replay.cjs --live --save` (커넥터는 환경 변수로 선택)
+- 시연 영상: `build/video/make.sh` (대본 `build/video/narration.json`, 장면 `build/video/scene.cjs`). Azure Speech 키, Chrome, ffmpeg 필요
+- 영상과 설명서를 만드는 절차와 도구는 [submission-kit 스킬](../../skills/submission-kit/SKILL.md)에 정리했습니다.
 
 라이선스: 코드는 AGPL-3.0, 타이리 캐릭터는 [별도 라이선스](../../personal/tyri/ATTRIBUTION.md)를 따릅니다.
