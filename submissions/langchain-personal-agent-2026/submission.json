@@ -3,7 +3,7 @@
   "team": "타이리매니저",
   "statement": "본 산출물은 LangChain KR(랭체인코리아)이 주최하고 AIFactory(인공지능팩토리)가 주관하는 “2026 LangChain Personal Agent Hackathon”에 제출하기 위해 작성했습니다.",
   "statementEn": "This work was prepared as a submission to the 2026 LangChain Personal Agent Hackathon, hosted by LangChain KR and organized by AIFactory.",
-  "summary": "계약·예약·구독·마감처럼 확인이 필요한 금액·날짜·장소를 감시 대상으로 등록하면, 메일·일정·파일이 수신될 때마다 LangChain Deep Agents 로 등록 값과 대조합니다. 값이 실제로 바뀐 경우에만 변경표와 메시지 초안을 작성해 알리고, 그 밖의 경우는 사유만 기록합니다. 대화, 아침 브리핑, 세션이 같은 판단 기록을 공유하며, 모델은 설정의 모델 커넥터(Claude API, Azure OpenAI, Microsoft Foundry 의 Claude)에서 선택합니다.",
+  "summary": "대화로 업무를 요청하는 범용 개인 에이전트입니다. 세션, 커넥터(메모, 파일, 웹 검색, Gmail, Google Calendar), 아침 브리핑을 제공하며 LangChain Deep Agents 로 동작합니다. 그 위에 변경 감시를 구현했습니다. 계약·예약·구독·마감처럼 확인이 필요한 금액·날짜·장소를 등록하면 메일·일정·파일이 수신될 때마다 등록 값과 대조하고, 값이 실제로 바뀐 경우에만 변경표와 메시지 초안을 작성해 알립니다. 모델은 설정의 모델 커넥터(Claude API, Azure OpenAI, Microsoft Foundry 의 Claude)에서 선택합니다.",
   "user": "여러 거래처·기관과의 약정을 혼자 관리하는 사람",
   "competition": {
     "name": "2026 LangChain Personal Agent Hackathon",
@@ -74,7 +74,7 @@
     {
       "name": "3분 이내 영상",
       "done": true,
-      "note": "demo.mp4(한국어 음성 해설·자막), demo.en.mp4(영어 음성 해설·자막). 사용자와 문제, 정상 동작, 중복·정정·거절, 검증 결과 순으로 구성. 음성 해설은 Azure Speech 음성 합성으로 제작. 모델 응답은 Azure OpenAI 커넥터 실행 기록의 재생"
+      "note": "demo.mp4(한국어 음성 해설·자막), demo.en.mp4(영어 음성 해설·자막). 서비스 소개, 범용 에이전트 기능, 변경 감시 사례, 특징과 검증 결과 순으로 구성. 음성 해설은 Azure Speech 음성 합성으로 제작. 변경 감시 장면의 모델 응답은 Azure OpenAI 커넥터 실행 기록의 재생, 대화 장면은 실제 호출"
     },
     {
       "name": "소스 저장소",

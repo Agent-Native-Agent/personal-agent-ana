@@ -2,11 +2,11 @@
 
 [한국어](README.md) · **English**
 
-A personal agent that notices when a value you registered changes (a contract, a booking, a subscription, a deadline) and prepares the message to send
+A general personal agent you hand work to by talking. On top of it, a change watch notices when a value you registered changes (a contract, a booking, a subscription, a deadline) and prepares the message to send.
 
 Team **타이리매니저** (Tyri Manager)
 
-![Change watch](build/shots/app-watch.jpg)
+![Change watch](build/shots/app-main.jpg)
 
 > **Hackathon submission.** This work was prepared as a submission to the 2026 LangChain Personal Agent Hackathon, hosted by LangChain KR and organized by AIFactory.
 
@@ -20,6 +20,8 @@ Team **타이리매니저** (Tyri Manager)
 
 ## At a glance
 
+Tyri is a personal assistant agent that runs on the user's own computer. The main screen is a chat window: the user asks for work in conversation, and the agent plans with LangChain Deep Agents and calls connector tools (notes, files, web search, Gmail, Google Calendar) to get it done. Change watch is a feature built on this general agent, and it is our answer to the hackathon theme.
+
 Someone who handles appointments with several vendors or institutions alone keeps running into the same thing: a price, a date or a place that was already settled changes in one line of a mail. The change sits in the middle of a long message or a one-line chat, and the same news arrives several times, so each time one has to check whether it was already handled.
 
 With Tyri, the user registers the values worth watching as "watched items". Whenever a mail, a message or a calendar notice arrives, Tyri compares it with those values. Only when a value really changed does it lay out what changed in a table and write the reply or the approval request, and then it waits for the user's approval. When nothing changed it stays silent and only logs the reason.
@@ -31,13 +33,37 @@ The current setup was run with a real model on the 11 example events and on a se
 ## What is submitted
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (narration and captions): [English](demo.en.mp4) · [한국어](demo.mp4). The narration is synthesized with Azure Speech (Ava in English, SunHi in Korean). Model answers replay a run recorded through the Azure OpenAI connector; screens, checks and approvals run live
+- Video (narration and captions; the service, the general agent, then the change watch): [English](demo.en.mp4) · [한국어](demo.mp4). The narration is synthesized with Azure Speech (Ava in English, SunHi in Korean). Change-watch model answers replay a run recorded through the Azure OpenAI connector, the chat scene is a live call through the same connector; screens, checks and approvals run live
 - Eleven run records: [records/](records) (in Korean): current setup, Azure OpenAI connector (`gpt-chat-latest`)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
 - Code: [personal/watch.js](../../personal/watch.js) · skills [personal/skills/](../../personal/skills) · UI [personal/ui/watch.js](../../personal/ui/watch.js) · tests [personal/personal.test.cjs](../../personal/personal.test.cjs)
 
-## Scope
+## How the service is built
+
+The app is a browser screen and a single Node server. The user gives work to the chat agent, while the change-watch agent runs on incoming events. Both are built on Deep Agents.
+
+| Part | Role | Note |
+|---|---|---|
+| Chat agent | One conversation per session. Plans with todos, writes working files, calls connector tools | `createDeepAgent` |
+| Morning brief | Collects calendar, mail and unresolved changes into cards for today | Hour set in settings |
+| Change-watch agent | Compares incoming events with registered values, alerts only on changes and drafts the message | `createDeepAgent` |
+| Connectors | Notes, files, web search, Gmail, Google Calendar and more, for reading and writing | Writing runs after approval |
+| Model connectors | Claude API, Azure OpenAI, or Claude in Microsoft Foundry | Switched in settings |
+| Server checks and approval | Checks what the change watch submits. Nothing registered or outgoing changes before approval | |
+
+![Architecture](build/svg/systemEn.svg)
+
+## The general agent
+
+In the morning, brief cards show what needs attention today. Work is requested in conversation, and longer work such as preparing a workshop continues in its own session with a plan and working files. The tools the agent may use are chosen on the connections screen; writing actions such as sending mail or changing a calendar run only after approval.
+
+| | |
+|---|---|
+| ![Main screen](build/shots/app-main.jpg) Chat and morning brief. Change watch and sessions on the left | ![Session](build/shots/app-session.jpg) Session: a 12-step plan and working files |
+| ![Asking in chat](build/shots/app-live.jpg) Asked to take a note, the agent calls the notes tool and reports back | ![Connections](build/shots/app-conn.jpg) Connections: the tools the agent may use |
+
+## Scope of the change watch
 
 The example is about three contracts of someone preparing a workshop, but the feature is not tied to contracts. A watched item is a name and a few "field: value" lines, so the departure time of a flight, the monthly fee of a subscription or an assignment deadline are watched the same way. The table shows what was checked for each area, and how.
 
@@ -70,7 +96,7 @@ The earlier setup was run with Claude (claude-opus-5-5) and the current one with
 - Command-line tools: `ANTHROPIC_API_KEY`, or `AZURE_RESOURCE`, `AZURE_API_KEY` and `AZURE_DEPLOYMENT` (add `AZURE_KIND=claude` for Claude in Foundry)
 - Code: [personal/provider.js](../../personal/provider.js) · [personal/deep.js](../../personal/deep.js)
 
-## The service
+## The change watch on screen
 
 A day goes like this. In the morning the brief cards show the changes waiting for a decision first. Asked "anything for me to decide today?", the chat answers from the change watch. Longer work such as preparing the workshop lives in its own session with a plan and working files.
 
@@ -82,13 +108,7 @@ When a change is detected, one card shows the change table, the quoted evidence 
 | ![Session](build/shots/app-session.jpg) Session: a 12-step plan and working files | ![After approval](build/shots/app-approved.jpg) After approval: copy, or open in the mail app |
 | ![Unresolved](build/shots/app-open.jpg) Unresolved: declined or unanswered changes | ![Message](build/shots/act.jpg) Change table, quoted evidence and message, editable before approval |
 
-## Architecture
-
-The app is the Work screen in the browser and a single Node server. Inside the server a chat agent and a change-watch agent both run on Deep Agents. They read outside material through connectors (notes, files, web, Gmail, Calendar) and call the model connector chosen in settings through one model adapter. What the change-watch agent submits must pass the server checks before it is shown, and watched items and the run log are stored in a data folder on this computer.
-
-![Architecture](build/svg/systemEn.svg)
-
-## How Deep Agents is used
+## Deep Agents in the change watch
 
 Deep Agents was chosen to leave the judgment to the model while keeping its permissions narrow. The user's goal, limit and tone are passed as a memory file, so the agent behaves differently for each person without code changes. The writing rules are three skills; the agent decides what to do and then reads only the rule for that action.
 
