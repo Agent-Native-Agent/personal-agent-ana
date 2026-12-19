@@ -31,7 +31,7 @@
 ## 제출 자료
 
 - 설명서(10쪽): [한국어](description.pdf), [English](description.en.pdf)
-- 시연 영상(음성 해설, 자막): [한국어](demo.mp4), [English](demo.en.mp4). 음성 해설은 음성 합성으로 제작했습니다. 모델 응답은 Azure OpenAI 커넥터로 실행한 기록을 재생한 것이고 화면, 검증, 승인은 실제로 동작합니다.
+- 시연 영상(음성 해설, 자막): [한국어](demo.mp4), [English](demo.en.mp4). 음성 해설은 Azure Speech 의 음성 합성(한국어 SunHi, 영어 Ava)으로 제작했습니다. 모델 응답은 Azure OpenAI 커넥터로 실행한 기록을 재생한 것이고 화면, 검증, 승인은 실제로 동작합니다.
 - 실행 기록 11건: [records/](records). 현재 구성, Azure OpenAI 커넥터(`gpt-chat-latest`)
 - 별도 검증 세트 24건과 결과: [eval/](eval)
 - 예제 데이터: [example/scenario.json](example/scenario.json). 인물·업체·금액은 모두 가상의 자료

@@ -31,7 +31,7 @@ The current setup was run with a real model on the 11 example events and on a se
 ## What is submitted
 
 - Description (10 pages): [English](description.en.pdf) · [한국어](description.pdf)
-- Video (narration and captions): [English](demo.en.mp4) · [한국어](demo.mp4). The narration is synthesized speech. Model answers replay a run recorded through the Azure OpenAI connector; screens, checks and approvals run live
+- Video (narration and captions): [English](demo.en.mp4) · [한국어](demo.mp4). The narration is synthesized with Azure Speech (Ava in English, SunHi in Korean). Model answers replay a run recorded through the Azure OpenAI connector; screens, checks and approvals run live
 - Eleven run records: [records/](records) (in Korean): current setup, Azure OpenAI connector (`gpt-chat-latest`)
 - Separate evaluation set, 24 cases with results: [eval/](eval)
 - Example data: [example/scenario.json](example/scenario.json). All people, companies and amounts are made up
